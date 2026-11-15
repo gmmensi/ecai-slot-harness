@@ -110,7 +110,7 @@ def test_the_key_falls_back_to_nvidia_api_key(monkeypatch):
 
 def test_the_url_comes_from_the_environment_or_the_containers_default(monkeypatch):
     monkeypatch.delenv(providers.NIM_URL_ENV, raising=False)
-    assert NimProvider().url == "http://localhost:8000"
+    assert NimProvider().url == "http://127.0.0.1:8000"          # not localhost: ::1 first on Windows
     monkeypatch.setenv(providers.NIM_URL_ENV, "http://nim.test/")
     assert NimProvider().url == "http://nim.test"
 

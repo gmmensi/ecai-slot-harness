@@ -790,7 +790,9 @@ class StrataProvider:
 # NVIDIA NIM (CINECA Open Hackathon, Dec 2026): a self-hosted container or the hosted catalogue
 # ---------------------------------------------------------------------------------------------
 NIM_URL_ENV = "ECAI_NIM_URL"
-NIM_DEFAULT_URL = "http://localhost:8000"                 # the container's port in NVIDIA's examples
+NIM_DEFAULT_URL = "http://127.0.0.1:8000"   # the container's port; NOT "localhost": on Windows it resolves to ::1
+                                           # first, which a WSL2 port forward does not answer, and every request
+                                           # then waits out the 21 s TCP connect timeout (measured 15 Nov 2026)
 NIM_HOSTED_URL = "https://integrate.api.nvidia.com"
 NIM_KEY_ENVS = ("NGC_API_KEY", "NVIDIA_API_KEY")
 

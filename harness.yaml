@@ -26,5 +26,5 @@ ai_models:
       # 2.1.6, int4 split across two GPUs), with the same settings as on Ollama above, so that only the
       # serving stack differs. The hosted catalogue works too: url "https://integrate.api.nvidia.com",
       # key from NGC_API_KEY (sent only over https).
-      "nvidia/nemotron-3.5-lightning": {runtime: nim, url: "http://localhost:8000", needs_manifest: true, think: false, num_ctx: 16384, num_predict: 900}
+      "nvidia/nemotron-3.5-lightning": {runtime: nim, url: "http://127.0.0.1:8000", needs_manifest: true, think: false, num_ctx: 16384, num_predict: 900}
     excluded_models: []

@@ -83,7 +83,8 @@ def collect(client: Any, model: str, think: bool = False, strict: bool = False) 
 
 
 def one_line(prov: Dict[str, Any]) -> str:
-    dig = (prov.get("digest") or "—")[:12]
+    dig = prov.get("digest") or "—"
+    dig = (dig.split(":", 1)[0] + ":" + dig.split(":", 1)[1][:12]) if ":" in dig else dig[:12]
     return (f"[{prov.get('machine')} · {prov.get('gpu_backend')} · {prov.get('runtime')} "
             f"{prov.get('runtime_version') or '—'} · {prov.get('model')} @{dig} · "
             f"think {'on' if prov.get('think') else 'off'} · harness {prov.get('harness_commit') or '—'}"
