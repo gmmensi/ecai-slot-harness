@@ -19,6 +19,6 @@ The model is reached over HTTP with the standard library (`urllib`); no HTTP cli
 
 | Software | Licence | Note |
 |---|---|---|
-| Ollama | MIT | the reference runtime of the live runs (0.40.15) |
+| Ollama | MIT | the reference runtime of the live runs (0.40.13) |
 | Model weights (e.g. Gemma 4) | the publisher's own licence | downloaded by the runtime; read the model card before use |
 | NVIDIA NIM | NVIDIA's terms | optional; not referenced by the code in this repository |
