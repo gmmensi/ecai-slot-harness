@@ -18,6 +18,10 @@ ai_models:
       # written into the system prompt as well.
       "gemma4:26b":  {needs_manifest: false, think: false, num_ctx: 16384, num_predict: 900}
       "qwen3.8:27b": {needs_manifest: false, think: false, num_ctx: 16384, num_predict: 900}
+      # NVIDIA Nemotron 3.5 Lightning on Ollama (Q4_K_M): measured for the comparison with the same model
+      # served by NVIDIA NIM (below). The tool list is also written into the system prompt: the
+      # setting it was measured best with.
+      "nemotron-3.5-lightning:30b": {needs_manifest: true, think: false, num_ctx: 16384, num_predict: 900}
       # NVIDIA Nemotron served by NVIDIA NIM: a candidate for the CINECA Open Hackathon (2-17 Dec
       # 2026), measured on the same probes with the same scorer as every model above. It enters
       # this list once its model and endpoint are fixed, e.g. a container on this machine:
