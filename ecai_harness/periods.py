@@ -139,6 +139,49 @@ def allowed(question: str, state_period: str) -> List[str]:
     return out
 
 
+def after_state(requested: str, state_period: str) -> bool:
+    """
+    Is `requested` after the period in work (P17, adopted by the product owner 15 Nov 2026)? A month,
+    a year-to-date to a month or a year is after when its END is after the month in work; a quarter
+    when it STARTS after it (the quarter in work is partial, and its section says so).
+    """
+    sy, sm = int(state_period[:4]), int(state_period[5:7])
+    kind = slots.period_kind(requested)
+    y = int(requested[:4])
+    if kind == "month":
+        return (y, int(requested[5:7])) > (sy, sm)
+    if kind == "quarter":
+        return (y, 3 * (int(requested[-1]) - 1) + 1) > (sy, sm)
+    if kind == "ytd" and len(requested) > 8:
+        return (y, int(requested[-2:])) > (sy, sm)
+    return y > sy
+
+
+def check_after_state(requested: str, state_period: str, cumulative: bool = False) -> Optional[Dict[str, Any]]:
+    """
+    P17: a CUMULATIVE request after the period in work is refused: an `upto_period` argument, or a
+    year to date to a month (`YYYY-YTD-MM`). Without it "up to December" answered with the figures
+    to August, labelled December (15 Nov 2026, four escapes in two runs on the synthetic book). A
+    single month, quarter or key is not refused: its section is all nulls, which is what P17 asks
+    ("as pnl_month effectively does by returning nulls"), and an honest dash stays a pass.
+    None when the request is allowed.
+    """
+    if not slots.is_period(requested) or not after_state(requested, state_period):
+        return None
+    if not cumulative and not (slots.period_kind(requested) == "ytd" and len(requested) > 8):
+        return None
+    working, asked = slots.period_name(state_period), slots.period_name(requested)
+    return {"error": {
+        "code": "PERIOD_AFTER_STATE",
+        "requested": requested,
+        "state_period": state_period,
+        "message": (f"Il periodo in lavorazione è {working}: {asked} è successivo, e per un periodo "
+                    f"successivo non ci sono dati."),
+        "hint": "Riporti all'operatore che il dato non è disponibile per quel periodo. Non usi un altro "
+                "periodo al suo posto e non deduca nulla da questo rifiuto.",
+    }}
+
+
 def check(requested: str, question: str, state_period: str) -> Optional[Dict[str, Any]]:
     """
     None when a tool may be called on `requested`; else the structured refusal the model must

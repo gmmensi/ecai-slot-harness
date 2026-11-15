@@ -206,7 +206,7 @@ class PersonaLoop:
                 payload = json.dumps(result, ensure_ascii=False)
                 tr.calls.append(CallRecord(turn=turn, name=name,
                                            args=args if isinstance(args, dict) else {"_raw": str(args)},
-                                           problems=problems, refused=err in ("INVALID_CALL", "PERIOD_NOT_NAMED"),
+                                           problems=problems, refused=err in ("INVALID_CALL", "PERIOD_NOT_NAMED", "PERIOD_AFTER_STATE"),
                                            error_code=err, result_chars=len(payload), result_preview=payload[:300],
                                            seconds=round(time.perf_counter() - t0, 3)))
                 tr.sections.append(result)

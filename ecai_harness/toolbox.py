@@ -188,6 +188,7 @@ class Toolbox:
                 v = int(v)
             clean[k] = v
         requested = [str(clean[k]) for k in spec.period_args if clean.get(k)]
+        cumulative = {str(clean[k]) for k in spec.period_args if clean.get(k) and k == "upto_period"}
         for k in spec.key_args:
             if clean.get(k):
                 try:
@@ -198,7 +199,8 @@ class Toolbox:
                                       "hint": "Usi una chiave restituita da uno strumento, così com'è scritta."}}
         if state_period is not None:
             for period in requested:
-                refusal = _periods.check(period, question, state_period)
+                refusal = (_periods.check_after_state(period, state_period, cumulative=period in cumulative)
+                           or _periods.check(period, question, state_period))
                 if refusal is not None:
                     refusal["error"]["tool"] = name
                     return refusal
