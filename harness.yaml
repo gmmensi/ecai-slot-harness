@@ -22,10 +22,9 @@ ai_models:
       # served by NVIDIA NIM (below). The tool list is also written into the system prompt: the
       # setting it was measured best with.
       "nemotron-3.5-lightning:30b": {needs_manifest: true, think: false, num_ctx: 16384, num_predict: 900}
-      # NVIDIA Nemotron served by NVIDIA NIM: a candidate for the CINECA Open Hackathon (2-17 Dec
-      # 2026), measured on the same probes with the same scorer as every model above. It enters
-      # this list once its model and endpoint are fixed, e.g. a container on this machine:
-      #   "nvidia/nemotron-3.5-lightning-30b-a3b": {runtime: nim, url: "http://localhost:8000",
-      #       needs_manifest: false, think: false, num_ctx: 16384, num_predict: 900}
-      # or the hosted catalogue (url: "https://integrate.api.nvidia.com", key from NGC_API_KEY).
+      # The same model served by NVIDIA NIM (container nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b
+      # 2.1.6, int4 split across two GPUs), with the same settings as on Ollama above, so that only the
+      # serving stack differs. The hosted catalogue works too: url "https://integrate.api.nvidia.com",
+      # key from NGC_API_KEY (sent only over https).
+      "nvidia/nemotron-3.5-lightning": {runtime: nim, url: "http://localhost:8000", needs_manifest: true, think: false, num_ctx: 16384, num_predict: 900}
     excluded_models: []
