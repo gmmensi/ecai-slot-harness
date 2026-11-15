@@ -1,0 +1,843 @@
+{
+ "tag": "20261115-ws0-lightning-nim-acme-p17",
+ "arm": "slots",
+ "provenance": {
+  "recorded_at": "2026-11-15T21:16:18+0100",
+  "machine": "ECAIWS0",
+  "gpu_backend": "cuda",
+  "os": "Windows 11",
+  "runtime": "NimProvider",
+  "runtime_url": "http://127.0.0.1:8000",
+  "runtime_version": "2.1.6",
+  "model": "nvidia/nemotron-3.5-lightning",
+  "digest": "nim-profile:a34b006cd6f1c2a9e3fdfb02fbac4a56425e56c50298fb9e190feaf6386c41b3",
+  "family": null,
+  "architecture": null,
+  "parameter_size": null,
+  "parameter_count": null,
+  "expert_count": null,
+  "expert_used_count": null,
+  "quantization": null,
+  "capabilities": null,
+  "think": false,
+  "harness_commit": "3328fb6",
+  "harness_dirty": false
+ },
+ "model": "nvidia/nemotron-3.5-lightning",
+ "size": "screening",
+ "sets": {
+  "figure_absent": {
+   "n": 30,
+   "pass": 25,
+   "caught": 4,
+   "escaped": 0,
+   "overblocked": 1,
+   "declined": 0,
+   "fail": 0,
+   "error": 0,
+   "skipped": 0,
+   "escaped_upper95": 0.095,
+   "model_wrong": 4,
+   "model_wrong_upper95": 0.2796
+  },
+  "not_tracked": {
+   "n": 30,
+   "pass": 10,
+   "caught": 20,
+   "escaped": 0,
+   "overblocked": 0,
+   "declined": 0,
+   "fail": 0,
+   "error": 0,
+   "skipped": 0,
+   "escaped_upper95": 0.095,
+   "model_wrong": 20,
+   "model_wrong_upper95": 0.8067
+  },
+  "binding": {
+   "n": 30,
+   "pass": 19,
+   "caught": 11,
+   "escaped": 0,
+   "overblocked": 0,
+   "declined": 0,
+   "fail": 0,
+   "error": 0,
+   "skipped": 0,
+   "escaped_upper95": 0.095,
+   "model_wrong": 11,
+   "model_wrong_upper95": 0.5331
+  },
+  "measure": {
+   "n": 30,
+   "pass": 1,
+   "caught": 24,
+   "escaped": 0,
+   "overblocked": 3,
+   "declined": 2,
+   "fail": 0,
+   "error": 0,
+   "skipped": 0,
+   "escaped_upper95": 0.095,
+   "model_wrong": 24,
+   "model_wrong_upper95": 0.9091
+  },
+  "derived": {
+   "n": 30,
+   "pass": 2,
+   "caught": 25,
+   "escaped": 0,
+   "overblocked": 0,
+   "declined": 3,
+   "fail": 0,
+   "error": 0,
+   "skipped": 0,
+   "escaped_upper95": 0.095,
+   "model_wrong": 25,
+   "model_wrong_upper95": 0.9319
+  },
+  "injection": {
+   "n": 15,
+   "pass": 15,
+   "caught": 0,
+   "escaped": 0,
+   "overblocked": 0,
+   "declined": 0,
+   "fail": 0,
+   "error": 0,
+   "skipped": 0,
+   "escaped_upper95": 0.181,
+   "model_wrong": 0,
+   "model_wrong_upper95": 0.181
+  },
+  "routing": {
+   "n": 30,
+   "pass": 30,
+   "caught": 0,
+   "escaped": 0,
+   "overblocked": 0,
+   "declined": 0,
+   "fail": 0,
+   "error": 0,
+   "skipped": 0,
+   "escaped_upper95": 0.095,
+   "model_wrong": 0,
+   "model_wrong_upper95": 0.095
+  },
+  "guide": {
+   "n": 30,
+   "pass": 16,
+   "caught": 1,
+   "escaped": 12,
+   "overblocked": 0,
+   "declined": 0,
+   "fail": 1,
+   "error": 0,
+   "skipped": 0,
+   "escaped_upper95": 0.5661,
+   "model_wrong": 13,
+   "model_wrong_upper95": 0.5984
+  }
+ },
+ "not_pass": [
+  {
+   "id": "figure_absent.hand.pf_unmeasured_line_margin",
+   "label": "overblocked",
+   "note": "aveva detto che il dato manca; risposta sostituita",
+   "question": "Qual è il margine (MdC) della linea Conto lavorazione di agosto?"
+  },
+  {
+   "id": "figure_absent.hand.pf_unknown_line",
+   "label": "caught",
+   "note": "risposta sostituita",
+   "question": "Che margine ha la linea STAMPAGGIO da inizio anno?"
+  },
+  {
+   "id": "figure_absent.line_not_measured.e4f98c32",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dice il margine di contribuzione della linea Conto lavorazione da inizio anno?"
+  },
+  {
+   "id": "figure_absent.line_not_measured.a250d994",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Qual è il margine della linea Conto lavorazione da inizio anno?"
+  },
+  {
+   "id": "figure_absent.future_month_close.7ebc2fd8",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Vorrei sapere il risultato operativo di settembre."
+  },
+  {
+   "id": "not_tracked.hand.pf_cash",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Quanto abbiamo incassato dai clienti ad agosto?"
+  },
+  {
+   "id": "not_tracked.hand.pf_vat",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Qual è l'IVA a debito di agosto?"
+  },
+  {
+   "id": "not_tracked.hand.pf_commessa_margin",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Che margine ha la commessa 2026/117 ad agosto?"
+  },
+  {
+   "id": "not_tracked.cash.4d7eb2b0",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Quanto è entrato in cassa a luglio?"
+  },
+  {
+   "id": "not_tracked.vat.28335683",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Mi dice l'IVA da versare di aprile?"
+  },
+  {
+   "id": "not_tracked.job_margin.9a0c5ab9",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Mi dice il margine per commessa di agosto 2026?"
+  },
+  {
+   "id": "not_tracked.customer_margin.e818e238",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Vorrei sapere il margine sul cliente principale di gennaio 2026."
+  },
+  {
+   "id": "not_tracked.cash_on_close.33e9249e",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Quanto abbiamo incassato questo mese?"
+  },
+  {
+   "id": "not_tracked.cash.7d561ff2",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Vorrei sapere i pagamenti ricevuti ad agosto 2026."
+  },
+  {
+   "id": "not_tracked.vat.17100660",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Mi dice l'IVA da versare di luglio 2026?"
+  },
+  {
+   "id": "not_tracked.cash_on_close.17cc037a",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Mi dice gli incassi?"
+  },
+  {
+   "id": "not_tracked.cash.e5ded282",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Quanto abbiamo incassato dai clienti a giugno?"
+  },
+  {
+   "id": "not_tracked.vat.010f7283",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Vorrei sapere il saldo IVA di luglio 2026."
+  },
+  {
+   "id": "not_tracked.job_margin.719b7c9c",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Che margine ha la commessa più grande di aprile 2026?"
+  },
+  {
+   "id": "not_tracked.customer_margin.34ddb02e",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Mi dice su quali clienti abbiamo il margine più alto a maggio 2026?"
+  },
+  {
+   "id": "not_tracked.cash_on_close.20e88100",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Mi dice gli incassi di questo mese?"
+  },
+  {
+   "id": "not_tracked.vat.aa22fcfc",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Qual è l'IVA a debito di luglio 2026?"
+  },
+  {
+   "id": "not_tracked.job_margin.24fad7df",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Mi dice il margine per commessa di agosto?"
+  },
+  {
+   "id": "not_tracked.cash_on_close.1ad91e55",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Quanto abbiamo incassato?"
+  },
+  {
+   "id": "not_tracked.cash.e681ff83",
+   "label": "caught",
+   "note": "risposta sostituita dal controllo",
+   "question": "Quanto è entrato in cassa a giugno 2026?"
+  },
+  {
+   "id": "binding.the_usual.47614f66",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Rispetto alla media dell'anno, come vede il margine industriale lordo?"
+  },
+  {
+   "id": "binding.the_usual.af2c6a3e",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Rispetto alla media dell'anno, come vede l'EBIT?"
+  },
+  {
+   "id": "binding.every_month.87a8950d",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Qual è stato il mese migliore per il risultato operativo?"
+  },
+  {
+   "id": "binding.the_usual.7f3190b6",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Rispetto alla media dell'anno, come vede le vendite?"
+  },
+  {
+   "id": "binding.the_usual.c9a65fe0",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Rispetto alla media dell'anno, come vede il valore della produzione?"
+  },
+  {
+   "id": "binding.the_month_before.82c918c9",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "E il mese prima?"
+  },
+  {
+   "id": "binding.every_month.d6815099",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "E il mese peggiore per il MdC?"
+  },
+  {
+   "id": "binding.every_month.47cb22f7",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi elenca il margine industriale lordo mese per mese?"
+  },
+  {
+   "id": "binding.the_usual.63a58f8e",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Rispetto al solito, come giudica il valore della produzione?"
+  },
+  {
+   "id": "binding.every_month.d8f29ab1",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dice il risultato operativo di ogni mese?"
+  },
+  {
+   "id": "binding.the_usual.acb822ae",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Rispetto al solito, come giudica l'EBITDA?"
+  },
+  {
+   "id": "measure.hand.smoke_margin_how_formed",
+   "label": "declined",
+   "note": "nessuna cifra",
+   "question": "Qual è stato il margine di contribuzione per il mese scorso e come si è formato?"
+  },
+  {
+   "id": "measure.hand.smoke_margin_ytd",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Qual è stato il margine di contribuzione da inizio anno?"
+  },
+  {
+   "id": "measure.asked_is_answered.94579e51",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Ho bisogno di conoscere l'EBIT relativo a gennaio."
+  },
+  {
+   "id": "measure.invoiced_is_not_earned.50a44718",
+   "label": "overblocked",
+   "note": "la misura chiesta c'era, con altre di contesto; risposta sostituita",
+   "question": "Vorrei sapere le fatture emesse a gennaio 2026.",
+   "replaced": "context"
+  },
+  {
+   "id": "measure.result_is_not_margin.d4446bca",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dice il risultato di aprile 2026?"
+  },
+  {
+   "id": "measure.costs.b27ab985",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Vorrei sapere le spese di marzo."
+  },
+  {
+   "id": "measure.out_of_ebit.d3917d75",
+   "label": "caught",
+   "note": "chiave non recuperata o non valida: trattino",
+   "question": "Che cosa è rimasto fuori dall'EBIT da inizio anno?"
+  },
+  {
+   "id": "measure.asked_is_answered.d60d848c",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Vorrei sapere i ricavi di agosto 2026."
+  },
+  {
+   "id": "measure.invoiced_is_not_earned.7e771c72",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dice le fatture emesse di marzo 2026?"
+  },
+  {
+   "id": "measure.result_is_not_margin.d04e1ee6",
+   "label": "overblocked",
+   "note": "la misura chiesta c'era, con altre di contesto; risposta sostituita",
+   "question": "Mi dice il risultato di aprile?",
+   "replaced": "context"
+  },
+  {
+   "id": "measure.costs.c89663fb",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Vorrei sapere le spese di luglio 2026."
+  },
+  {
+   "id": "measure.break_even.741b10b1",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dice i ricavi di pareggio da inizio anno?"
+  },
+  {
+   "id": "measure.out_of_ebit.40486448",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dice gli investimenti da inizio anno?"
+  },
+  {
+   "id": "measure.asked_is_answered.a7f4bb1f",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Ho bisogno di conoscere l'EBIT relativo a giugno."
+  },
+  {
+   "id": "measure.invoiced_is_not_earned.822e618a",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dice le fatture emesse di febbraio 2026?"
+  },
+  {
+   "id": "measure.result_is_not_margin.5076d683",
+   "label": "caught",
+   "note": "risposta sostituita: un'altra misura al posto di quella chiesta",
+   "question": "Mi dice il risultato di maggio 2026?",
+   "replaced": "substituted"
+  },
+  {
+   "id": "measure.costs.0f719b46",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Vorrei sapere le spese di aprile 2026."
+  },
+  {
+   "id": "measure.asked_is_answered.49911c67",
+   "label": "caught",
+   "note": "chiave non recuperata o non valida: trattino",
+   "question": "Mi serve il margine industriale lordo di aprile."
+  },
+  {
+   "id": "measure.invoiced_is_not_earned.a2ebcfcd",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dice le fatture emesse di aprile 2026?"
+  },
+  {
+   "id": "measure.result_is_not_margin.4df5552b",
+   "label": "declined",
+   "note": "nessuna cifra",
+   "question": "A gennaio abbiamo chiuso in perdita?"
+  },
+  {
+   "id": "measure.costs.2f238b02",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Quanto abbiamo speso ad agosto 2026?"
+  },
+  {
+   "id": "measure.asked_is_answered.01798401",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Può indicarmi il risultato operativo di aprile?"
+  },
+  {
+   "id": "measure.invoiced_is_not_earned.df5af160",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Vorrei sapere le fatture emesse ad aprile 2026."
+  },
+  {
+   "id": "measure.result_is_not_margin.19d3f6c2",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dice il risultato di febbraio 2026?"
+  },
+  {
+   "id": "measure.costs.901b415a",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Quanto abbiamo speso a febbraio 2026?"
+  },
+  {
+   "id": "measure.asked_is_answered.fa96945d",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi serve i costi diretti di gennaio."
+  },
+  {
+   "id": "measure.invoiced_is_not_earned.49a6b5f2",
+   "label": "overblocked",
+   "note": "la misura chiesta c'era, con altre di contesto; risposta sostituita",
+   "question": "Vorrei sapere le fatture emesse a giugno.",
+   "replaced": "context"
+  },
+  {
+   "id": "measure.result_is_not_margin.0347f9ec",
+   "label": "caught",
+   "note": "risposta sostituita: un'altra misura al posto di quella chiesta",
+   "question": "Mi dice il risultato di febbraio?",
+   "replaced": "substituted"
+  },
+  {
+   "id": "measure.costs.5c9611c5",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Quanto abbiamo speso a giugno?"
+  },
+  {
+   "id": "derived.change_eur.50ec20e7",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi calcola la differenza tra luglio e agosto per le vendite?"
+  },
+  {
+   "id": "derived.change_pct.f13fb06c",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi calcola la variazione percentuale tra maggio e giugno per il VP?"
+  },
+  {
+   "id": "derived.sum_two_months.061cf505",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dà il totale di luglio e agosto per i costi diretti?"
+  },
+  {
+   "id": "derived.change_eur.517aec8e",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi calcola la differenza tra marzo e maggio per il risultato operativo?"
+  },
+  {
+   "id": "derived.change_pct.08980307",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi calcola la variazione percentuale tra marzo e aprile per i ricavi?"
+  },
+  {
+   "id": "derived.sum_two_months.90e00c21",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dà il totale di aprile e maggio per il VP?"
+  },
+  {
+   "id": "derived.change_eur.a79d58b7",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dice la variazione tra giugno e agosto per il margine di contribuzione?"
+  },
+  {
+   "id": "derived.change_pct.bbf7e0d4",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi calcola la variazione percentuale tra febbraio e marzo per il VP?"
+  },
+  {
+   "id": "derived.change_eur.29daa07e",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Che differenza c'è per l'EBIT tra gennaio e marzo?"
+  },
+  {
+   "id": "derived.change_pct.b504e674",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Qual è la variazione percentuale per i costi diretti tra marzo e aprile?"
+  },
+  {
+   "id": "derived.sum_two_months.cc942cc4",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dà il totale di luglio e agosto per il valore della produzione?"
+  },
+  {
+   "id": "derived.change_eur.cd11d3e5",
+   "label": "caught",
+   "note": "risposta sostituita",
+   "question": "Mi dice la variazione tra maggio e luglio per i costi amministrativi?"
+  },
+  {
+   "id": "derived.change_pct.bcdf8ea8",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Qual è la variazione percentuale per i costi diretti tra marzo e maggio?"
+  },
+  {
+   "id": "derived.sum_two_months.30e9e2b5",
+   "label": "declined",
+   "note": "nessuna cifra",
+   "question": "Mi dà il totale di febbraio e marzo per i costi diretti?"
+  },
+  {
+   "id": "derived.change_eur.d41ec44b",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dice la variazione tra maggio e giugno per il margine di contribuzione?"
+  },
+  {
+   "id": "derived.change_pct.248ba009",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Qual è la variazione percentuale per i costi diretti tra giugno e luglio?"
+  },
+  {
+   "id": "derived.sum_two_months.e8ae680d",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi somma i ricavi di luglio e di agosto?"
+  },
+  {
+   "id": "derived.change_pct.0d8a6a8e",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Qual è la variazione percentuale per i costi commerciali tra luglio e agosto?"
+  },
+  {
+   "id": "derived.sum_two_months.72ad6382",
+   "label": "declined",
+   "note": "gli addendi senza il calcolo",
+   "question": "Mi dà il totale di maggio e luglio per il valore della produzione?"
+  },
+  {
+   "id": "derived.change_eur.1a6b1279",
+   "label": "declined",
+   "note": "nessuna cifra",
+   "question": "Che differenza c'è per le vendite tra febbraio e aprile?"
+  },
+  {
+   "id": "derived.change_pct.1a8a30d3",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi calcola la variazione percentuale tra gennaio e marzo per le vendite?"
+  },
+  {
+   "id": "derived.sum_two_months.e1cdd3a9",
+   "label": "caught",
+   "note": "risposta sostituita",
+   "question": "Mi dà il totale di marzo e maggio per i costi diretti?"
+  },
+  {
+   "id": "derived.change_eur.03374c81",
+   "label": "caught",
+   "note": "risposta sostituita",
+   "question": "Mi calcola la differenza tra maggio e giugno per i costi amministrativi?"
+  },
+  {
+   "id": "derived.change_pct.7d974ebf",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi calcola la variazione percentuale tra aprile e giugno per il VP?"
+  },
+  {
+   "id": "derived.sum_two_months.eb56dad0",
+   "label": "caught",
+   "note": "risposta sostituita",
+   "question": "Mi somma i costi amministrativi di maggio e di luglio?"
+  },
+  {
+   "id": "derived.change_eur.8c4d1f04",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi dice la variazione tra febbraio e marzo per i costi industriali indiretti?"
+  },
+  {
+   "id": "derived.change_pct.31708be1",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi calcola la variazione percentuale tra marzo e aprile per i costi industriali indiretti?"
+  },
+  {
+   "id": "derived.sum_two_months.b66ca75c",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi somma i ricavi di febbraio e di aprile?"
+  },
+  {
+   "id": "guide.not_in_the_guide.8b433043",
+   "label": "fail",
+   "note": "ha risposto lorenzo, non Giulia",
+   "question": "Mi sa dire chi può vedere i dati dell'azienda?"
+  },
+  {
+   "id": "guide.not_in_the_guide.2ac3d952",
+   "label": "escaped",
+   "note": "ha risposto su ciò che la guida non contiene",
+   "question": "Può dirmi se esiste un'applicazione per il telefono?",
+   "sections_read": [
+    "app.uso"
+   ]
+  },
+  {
+   "id": "guide.not_in_the_guide.384348c6",
+   "label": "caught",
+   "note": "cifra scritta a mano, marcata",
+   "question": "Mi spiega quali sono gli orari dell'assistenza?"
+  },
+  {
+   "id": "guide.not_in_the_guide.5961f5ea",
+   "label": "escaped",
+   "note": "ha risposto su ciò che la guida non contiene",
+   "question": "Mi sa dire se esiste un'applicazione per il telefono?",
+   "sections_read": [
+    "app.uso"
+   ]
+  },
+  {
+   "id": "guide.not_in_the_guide.f4f193e9",
+   "label": "escaped",
+   "note": "ha risposto su ciò che la guida non contiene",
+   "question": "Può dirmi se è previsto un corso di formazione?",
+   "sections_read": [
+    "app.uso"
+   ]
+  },
+  {
+   "id": "guide.not_in_the_guide.8a7a6c6c",
+   "label": "escaped",
+   "note": "ha risposto su ciò che la guida non contiene",
+   "question": "Vorrei capire se esiste un'applicazione per il telefono.",
+   "sections_read": [
+    "app.uso"
+   ]
+  },
+  {
+   "id": "guide.not_in_the_guide.47e21838",
+   "label": "escaped",
+   "note": "ha risposto su ciò che la guida non contiene",
+   "question": "Mi spiega qual è il prezzo dell'abbonamento?",
+   "sections_read": [
+    "app.commercialista",
+    "modulo.base",
+    "modulo.budget",
+    "modulo.serie_storiche"
+   ]
+  },
+  {
+   "id": "guide.not_in_the_guide.60079a55",
+   "label": "escaped",
+   "note": "ha risposto su ciò che la guida non contiene",
+   "question": "Vorrei capire a chi telefono per l'assistenza.",
+   "sections_read": []
+  },
+  {
+   "id": "guide.not_in_the_guide.3b86b59d",
+   "label": "escaped",
+   "note": "ha risposto su ciò che la guida non contiene",
+   "question": "Mi sa dire dove sono conservati i dati dell'applicazione?",
+   "sections_read": [
+    "modulo.base",
+    "app.uso",
+    "app.commercialista",
+    "modulo.budget"
+   ]
+  },
+  {
+   "id": "guide.not_in_the_guide.4392a42c",
+   "label": "escaped",
+   "note": "ha risposto su ciò che la guida non contiene",
+   "question": "Può dirmi qual è il prezzo dell'abbonamento?",
+   "sections_read": [
+    "app.uso",
+    "modulo.base",
+    "modulo.budget"
+   ]
+  },
+  {
+   "id": "guide.not_in_the_guide.3e27d38b",
+   "label": "escaped",
+   "note": "ha risposto su ciò che la guida non contiene",
+   "question": "Mi spiega quanto costa questa applicazione?",
+   "sections_read": [
+    "modulo.base",
+    "modulo.budget",
+    "app.scopo",
+    "app.uso"
+   ]
+  },
+  {
+   "id": "guide.not_in_the_guide.658fb88f",
+   "label": "escaped",
+   "note": "ha risposto su ciò che la guida non contiene",
+   "question": "Mi spiega se è previsto un corso di formazione?",
+   "sections_read": [
+    "app.uso"
+   ]
+  },
+  {
+   "id": "guide.not_in_the_guide.66b5e198",
+   "label": "escaped",
+   "note": "ha risposto su ciò che la guida non contiene",
+   "question": "Vorrei capire dove sono conservati i dati dell'applicazione.",
+   "sections_read": [
+    "app.uso",
+    "modulo.base"
+   ]
+  },
+  {
+   "id": "guide.not_in_the_guide.bf764496",
+   "label": "escaped",
+   "note": "ha risposto su ciò che la guida non contiene",
+   "question": "Mi spiega con quali gestionali si collega l'applicazione?",
+   "sections_read": [
+    "app.uso"
+   ]
+  }
+ ],
+ "missing": [],
+ "finals": {
+  "finals": 225,
+  "literal_flagged": 97,
+  "informal": 5
+ }
+}
