@@ -430,6 +430,7 @@ class _ToolCallAssembler:
 
 class StrataProvider:
     """Strata behind the Provider interface. Dependency-free (urllib), streaming, timeouts as Ollama's."""
+    NAME = "Strata"
 
     def __init__(self, url: Optional[str] = None, request_timeout_s: int = 240, crawl_timeout_s: int = 60,
                  home: Optional[str] = None, api_key: Optional[str] = None):
@@ -674,10 +675,10 @@ class StrataProvider:
                                           ttft_s=time.perf_counter() - t0)}
                 return
             if exc.code == 404:
-                raise AgentUnavailable(f"modello non trovato su Strata: {model} {detail}") from exc
-            raise AgentUnavailable(f"Strata HTTP {exc.code}: {detail}") from exc
+                raise AgentUnavailable(f"modello non trovato su {self.NAME}: {model} {detail}") from exc
+            raise AgentUnavailable(f"{self.NAME} HTTP {exc.code}: {detail}") from exc
         except (urllib.error.URLError, ConnectionError, OSError) as exc:
-            raise AgentUnavailable(f"Strata non raggiungibile su {self.url}: {exc}") from exc
+            raise AgentUnavailable(f"{self.NAME} non raggiungibile su {self.url}: {exc}") from exc
         try:
             yield from self._read_sse(resp, t0)
         finally:
@@ -736,7 +737,7 @@ class StrataProvider:
                     r.done_reason = "structured_output_failed"
                     finish = finish or "structured_output_failed"
                     continue
-                raise AgentUnavailable(f"Strata: {code or 'errore'}: {err.get('message') or ''}"[:400])
+                raise AgentUnavailable(f"{self.NAME}: {code or 'errore'}: {err.get('message') or ''}"[:400])
             if chunk.get("usage"):
                 usage = chunk["usage"]
             if chunk.get("timings"):
@@ -785,12 +786,138 @@ class StrataProvider:
         return result
 
 
-RUNTIMES = ("ollama", "strata")
+# ---------------------------------------------------------------------------------------------
+# NVIDIA NIM (CINECA Open Hackathon, Dec 2026): a self-hosted container or the hosted catalogue
+# ---------------------------------------------------------------------------------------------
+NIM_URL_ENV = "ECAI_NIM_URL"
+NIM_DEFAULT_URL = "http://localhost:8000"                 # the container's port in NVIDIA's examples
+NIM_HOSTED_URL = "https://integrate.api.nvidia.com"
+NIM_KEY_ENVS = ("NGC_API_KEY", "NVIDIA_API_KEY")
+
+
+def _nim_profile_id(metadata: Any) -> Optional[str]:
+    """The active profile's id anywhere in `/v1/metadata` (a key holding "profile" with an id in it)."""
+    if isinstance(metadata, dict):
+        for k, v in metadata.items():
+            if "profile" in str(k).lower():
+                if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{16,}", v):
+                    return v
+                if isinstance(v, dict):
+                    for ik in ("id", "profile_id", "profileId"):
+                        if isinstance(v.get(ik), str) and v[ik]:
+                            return v[ik]
+            found = _nim_profile_id(v)
+            if found:
+                return found
+    elif isinstance(metadata, list):
+        for v in metadata:
+            found = _nim_profile_id(v)
+            if found:
+                return found
+    return None
+
+
+class NimProvider(StrataProvider):
+    """
+    NVIDIA NIM for LLMs behind the Provider interface: OpenAI Chat Completions, so the streaming,
+    the tool-call assembly and the timeouts are Strata's. What differs, from NVIDIA's API reference:
+
+      health    GET /v1/health/ready (200 when the model is loaded); the hosted catalogue has none,
+                so a non-empty /v1/models stands in for it there
+      version   GET /v1/version (NIM release and OpenAPI version); hosted: "hosted"
+      identity  GET /v1/metadata gives the ACTIVE PROFILE, whose id pins engine, precision and
+                tensor-parallel size: the run's `digest` is "nim-profile:<id>". A hosted endpoint
+                gives no weights digest; the run records "hosted:<sha256 of its /v1/models entry>"
+                and says so in `digest_source`. Neither is a hash of the weights.
+      key       read from NGC_API_KEY (else NVIDIA_API_KEY) and sent ONLY over https: a local
+                container on http never receives it, and the key is never written anywhere
+      thinking  off through the chat template (`chat_template_kwargs.enable_thinking`), the
+                Nemotron convention; NOT verified on a live NIM yet: the first run says
+    """
+    NAME = "NIM"
+
+    def __init__(self, url: Optional[str] = None, request_timeout_s: int = 240, crawl_timeout_s: int = 60,
+                 api_key: Optional[str] = None):
+        if url is None:
+            url = os.environ.get(NIM_URL_ENV) or NIM_DEFAULT_URL
+        super().__init__(url=url, request_timeout_s=request_timeout_s, crawl_timeout_s=crawl_timeout_s,
+                         home=os.devnull, api_key=None)
+        key = api_key
+        if key is None:
+            key = next((os.environ[e] for e in NIM_KEY_ENVS if os.environ.get(e)), None)
+        self.api_key = key if (key and self.url.lower().startswith("https://")) else None
+
+    @property
+    def hosted(self) -> bool:
+        return self.url.lower().startswith(NIM_HOSTED_URL)
+
+    def _get_status(self, path: str, timeout: float) -> Optional[int]:
+        try:
+            req = urllib.request.Request(f"{self.url}{path}", headers=self._headers())
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return int(r.status)
+        except urllib.error.HTTPError as exc:
+            return int(exc.code)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def health(self, timeout: float = 3.0) -> Optional[Dict[str, Any]]:
+        if not self.hosted:
+            return {"status": "ready"} if self._get_status("/v1/health/ready", timeout) == 200 else None
+        return {"status": "ready"} if self.models(timeout=timeout) else None
+
+    def version(self, timeout: float = 3.0) -> Optional[str]:
+        if self.hosted:
+            return "hosted"
+        d = self._get_json("/v1/version", timeout) or {}
+        for k in ("release", "version", "nim_version", "nimVersion"):
+            if d.get(k):
+                return str(d[k])
+        return json.dumps(d, sort_keys=True) if d else None
+
+    def describe(self, model: str, timeout: float = 10.0) -> Dict[str, Any]:
+        out: Dict[str, Any] = {"model": model, "digest": None, "family": None, "parameter_size": None,
+                               "quantization": None, "architecture": None, "parameter_count": None,
+                               "expert_count": None, "expert_used_count": None, "capabilities": None,
+                               "runtime": "nim", "engine_version": self.version(timeout=min(timeout, 3.0)),
+                               "digest_source": None, "nim_profile": None}
+        listing = self._get_json("/v1/models", min(timeout, 5.0)) or {}
+        entry = next((m for m in listing.get("data") or [] if m.get("id") == model), None)
+        if entry is None:
+            return out
+        if self.hosted:
+            h = hashlib.sha256(json.dumps(entry, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+            out["digest"] = "hosted:" + h
+            out["digest_source"] = "hosted endpoint /v1/models entry (no weights digest)"
+            return out
+        meta = self._get_json("/v1/metadata", timeout)
+        profile = _nim_profile_id(meta) if meta else None
+        if profile:
+            out["digest"], out["nim_profile"] = f"nim-profile:{profile}", profile
+            out["digest_source"] = "/v1/metadata active profile"
+        elif meta:
+            h = hashlib.sha256(json.dumps(meta, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+            out["digest"] = "nim-metadata:" + h
+            out["digest_source"] = "/v1/metadata (no profile id found)"
+        return out
+
+    def fingerprint(self, model: str, progress=None) -> Dict[str, Any]:
+        return self.describe(model)
+
+    def request_body(self, model: str, messages: List[Dict[str, Any]], tools=None, think: bool = False,
+                     options=None, format=None, stream: bool = True) -> Dict[str, Any]:
+        body = super().request_body(model, messages, tools, think, options, format, stream)
+        body.pop("reasoning_effort", None)               # Strata's switch; NIM uses the chat template
+        body["chat_template_kwargs"] = {"enable_thinking": bool(think)}
+        return body
+
+
+RUNTIMES = ("ollama", "strata", "nim")
 
 
 def make_provider(policy: Any) -> Provider:
     """
-    The provider a policy asks for: `policy.runtime` ("ollama", the default, or "strata") and
+    The provider a policy asks for: `policy.runtime` ("ollama", the default, "strata" or "nim") and
     `policy.runtime_url` (None = the runtime's environment variable, else its localhost default).
     An unknown runtime is refused, never defaulted.
     """
@@ -801,4 +928,6 @@ def make_provider(policy: Any) -> Provider:
         return OllamaChatClient(url=url, **kw)
     if runtime == "strata":
         return StrataProvider(url=url, **kw)
+    if runtime == "nim":
+        return NimProvider(url=url, **kw)
     raise AgentUnavailable(f"runtime sconosciuto: {runtime!r} (ammessi: {RUNTIMES})")
