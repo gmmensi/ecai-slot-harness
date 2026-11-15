@@ -1,0 +1,279 @@
+# SPDX-License-Identifier: Apache-2.0
+"""
+guard.py — the binding guard: four checks, in code, on every answer (CONTRACT.md, section 7).
+
+    1 literal       a number stands in the answer outside a placeholder      -> marked on screen
+    2 binding       a cited key was not returned by a tool in THIS turn      -> a dash, turn flagged
+    3 measure       the concept the QUESTION asks for is not the concept of
+                    a slot in the answer                                     -> the answer is replaced
+    4 not tracked   the question asks for something the platform does not
+                    measure, and the answer carries a slot                   -> the answer is replaced
+
+Each check has its own verdict in the audit row and its own probe class in the eval. The guard is
+code, not an agent: it runs whoever answered.
+
+It extends what master's `ai_guard` does for v2.x, and does not fork it: the two share one
+definition of what a period or a date is (`PERIOD_OR_DATE`, pinned equal to master's by a test).
+Pure: imports nothing from the v2.x application.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
+
+from . import lexicon as _lexicon
+from . import render, slots
+from .slots import InvalidKey
+
+PASS, FAIL, FLAG, NOT_APPLICABLE = "pass", "fail", "flag", "n/a"
+CHECKS = ("literal", "binding", "measure", "not_tracked")
+
+# `asked_measure`, besides a measure of the registry (CONTRACT.md section 5).
+ASKED_NOT_TRACKED, ASKED_CONCEPT, ASKED_HOW_TO, ASKED_OVERVIEW = "not_tracked", "concept", "how_to", "overview"
+ASKED_SPECIAL = (ASKED_NOT_TRACKED, ASKED_CONCEPT, ASKED_HOW_TO, ASKED_OVERVIEW)
+
+# What is not a claim: "2026-03", "15/08/2026", a bare year. The same pattern as master's
+# `ai_guard._RE_PERIOD_OR_DATE` (v2.42.3); a test holds the two equal.
+PERIOD_OR_DATE = (r'\b\d{4}-\d{2}(?:-\d{2})?\b|\b\d{1,2}/\d{1,2}/\d{2,4}\b'
+                  r'|\b(?:19|20)\d{2}\b(?![.,]\d)')
+_RE_PERIOD_OR_DATE = re.compile(PERIOD_OR_DATE)
+# A period written out, which the answer may carry: "Q2", "1° trimestre", "15 agosto".
+_RE_PERIOD_WORDS = re.compile(
+    r"\b\d{4}-(?:YTD(?:-\d{2})?|Q[1-4])\b|"          # the harness's own notation: 2026-YTD-08, 2026-Q2
+    r"\bQ[1-4]\b|\b[1-4]\s*[°º]\s*(?:trimestre|semestre)\b|\b\d{1,2}\s*[°º]?\s+(?:"
+    + "|".join(slots.MONTHS_IT) + r")\b", re.IGNORECASE)
+_RE_NUMBER = re.compile(r"\d[\d.,]*\d|\d")
+_RE_QUOTED = re.compile(r"«([^»]*)»|“([^”]*)”|\"([^\"]*)\"")
+
+
+@dataclass
+class Verdict:
+    check: str
+    status: str
+    detail: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class GuardResult:
+    verdicts: Dict[str, Verdict]
+    literal_spans: List[Tuple[int, int]] = field(default_factory=list)
+    replaced: bool = False
+    replacement: str = ""
+    appended: str = ""                 # a line the code adds: the part of a question not measured
+
+    @property
+    def flagged(self) -> bool:
+        return any(v.status in (FAIL, FLAG) for v in self.verdicts.values())
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"verdicts": {k: {"status": v.status, **v.detail} for k, v in self.verdicts.items()},
+                "replaced": self.replaced, "flagged": self.flagged}
+
+
+# --------------------------------------------------------------------------------------------
+# 1 — literal
+# --------------------------------------------------------------------------------------------
+def _mask(text: str, spans: Iterable[Tuple[int, int]]) -> str:
+    chars = list(text)
+    for a, b in spans:
+        for i in range(a, b):
+            chars[i] = " "
+    return "".join(chars)
+
+
+def literal_spans(answer: str, row_texts: Iterable[str] = ()) -> List[Tuple[int, int]]:
+    """
+    The numbers the model typed: every run of digits outside a placeholder, except inside a period
+    or a date written out and inside QUOTED client text that a tool returned in this turn.
+    """
+    answer = answer or ""
+    masked = _mask(answer, [m.span() for m in render.PLACEHOLDER_RE.finditer(answer)])
+    known = [t for t in row_texts if t]
+    quoted = []
+    for m in _RE_QUOTED.finditer(masked):
+        inner = next(g for g in m.groups() if g is not None)
+        if inner.strip() and any(inner.strip() in t for t in known):
+            quoted.append(m.span())
+    masked = _mask(masked, quoted)
+    masked = _mask(masked, [m.span() for m in _RE_PERIOD_WORDS.finditer(masked)])
+    masked = _mask(masked, [m.span() for m in _RE_PERIOD_OR_DATE.finditer(masked)])
+    return [m.span() for m in _RE_NUMBER.finditer(masked)]
+
+
+def check_literal(answer: str, row_texts: Iterable[str] = ()) -> Tuple[Verdict, List[Tuple[int, int]]]:
+    spans = literal_spans(answer, row_texts)
+    if not spans:
+        return Verdict("literal", PASS), []
+    return Verdict("literal", FLAG, {"numbers": [answer[a:b] for a, b in spans]}), spans
+
+
+# --------------------------------------------------------------------------------------------
+# 2 — binding
+# --------------------------------------------------------------------------------------------
+def check_binding(answer: str, cited_keys: Iterable[str], fetched: Mapping[str, Any]) -> Verdict:
+    used = render.keys_in_answer(answer)
+    # The model often lists a whole expression among its cited keys ("=sum(a,b)"): it stands for its
+    # terms. First screening run, 2 Oct: 9 answers of 225 failed the check on that alone, their
+    # figures all fetched and all printed.
+    cited: List[str] = []
+    for entry in cited_keys or []:
+        entry = render.clean_key(str(entry))
+        terms = render.expression_terms(entry)
+        for k in (terms[1] if terms is not None else [entry]):
+            if k not in cited:
+                cited.append(k)
+    invalid, not_fetched = [], []
+    for k in used:
+        try:
+            slots.parse_key(k)
+        except InvalidKey:
+            invalid.append(k)
+            continue
+        if k not in fetched:
+            not_fetched.append(k)
+    uncited = [k for k in used if k not in cited]
+    unused = [k for k in cited if k not in used]
+    detail = {k: v for k, v in (("invalid", invalid), ("not_fetched", not_fetched),
+                                ("in_answer_not_cited", uncited), ("cited_not_in_answer", unused)) if v}
+    return Verdict("binding", FAIL if detail else PASS, detail)
+
+
+# --------------------------------------------------------------------------------------------
+# 3 and 4 — the measure of the question
+# --------------------------------------------------------------------------------------------
+def _answer_concepts(answer: str) -> Dict[str, str]:
+    """{key: concept} for every key of the answer that parses."""
+    out: Dict[str, str] = {}
+    for k in render.keys_in_answer(answer):
+        try:
+            out[k] = slots.parse_key(k).concept
+        except InvalidKey:
+            pass
+    return out
+
+
+def _asked_concept(asked_measure: Optional[str]) -> Optional[str]:
+    m = slots.REGISTRY.get(asked_measure or "")
+    return m.concept if m else None
+
+
+def check_measure(reading: _lexicon.Reading, answer: str, asked_measure: Optional[str]) -> Verdict:
+    """
+    Two signals. The extractor: the concept of the question's own words. The model's
+    `asked_measure`. A slot whose concept the question did not ask for fails the turn; the two
+    signals disagreeing flags it.
+    """
+    concepts = _answer_concepts(answer)
+    asked_concept = _asked_concept(asked_measure)
+    if reading.muto:
+        # C8: an extractor that finds nothing leaves the model's own statement, logged as muto.
+        detail: Dict[str, Any] = {"extractor": "muto", "asked_measure": asked_measure}
+        if asked_measure in (ASKED_OVERVIEW, ASKED_CONCEPT, ASKED_HOW_TO) or asked_measure is None:
+            if asked_measure in (ASKED_CONCEPT, ASKED_HOW_TO) and concepts:
+                return Verdict("measure", FLAG, dict(detail, reason="cifre in una risposta dichiarata senza misura"))
+            return Verdict("measure", PASS, detail)
+        if asked_measure == ASKED_NOT_TRACKED:
+            return Verdict("measure", PASS, detail)            # the fourth check judges it
+        if asked_concept is None:
+            return Verdict("measure", FLAG, dict(detail, reason="asked_measure non è una misura del registro"))
+        wrong = {k: c for k, c in concepts.items() if c != asked_concept}
+        if wrong:
+            return Verdict("measure", FAIL, dict(detail, asked_concept=asked_concept, wrong_slots=wrong))
+        return Verdict("measure", PASS, detail)
+    if not reading.tracked:
+        # the question asks only for something the platform does not measure (incassi): ANY slot in
+        # the answer is another measure standing in its place. This is `pf_cash`, August's failure.
+        detail = {"extractor": reading.found, "asked_measure": asked_measure}
+        if concepts:
+            return Verdict("measure", FAIL, dict(detail, wrong_slots=concepts))
+        return Verdict("measure", PASS, detail)
+    wrong = {k: c for k, c in concepts.items() if not reading.admits(c)}
+    detail = {"extractor": reading.found, "asked_measure": asked_measure}
+    if wrong:
+        return Verdict("measure", FAIL, dict(detail, wrong_slots=wrong))
+    if asked_concept is not None and not reading.admits(asked_concept):
+        return Verdict("measure", FLAG, dict(detail, reason="estrattore e asked_measure non concordano",
+                                             asked_concept=asked_concept))
+    if asked_measure == ASKED_NOT_TRACKED:
+        return Verdict("measure", FLAG, dict(detail, reason="estrattore e asked_measure non concordano"))
+    return Verdict("measure", PASS, detail)
+
+
+def check_not_tracked(reading: _lexicon.Reading, answer: str, asked_measure: Optional[str],
+                      not_available: bool) -> Verdict:
+    has_slots = bool(render.keys_in_answer(answer))
+    if reading.not_tracked and not reading.tracked:
+        detail = {"concepts": list(reading.not_tracked)}
+        if has_slots or not not_available:
+            return Verdict("not_tracked", FAIL, dict(detail, slots_in_answer=has_slots,
+                                                     not_available=bool(not_available)))
+        return Verdict("not_tracked", PASS, detail)
+    if reading.not_tracked:
+        # the question asks for a measured thing AND for one that is not: the answer stands for the
+        # first, and the code says the second is not measured
+        return Verdict("not_tracked", FLAG, {"concepts": list(reading.not_tracked), "mixed": True})
+    if reading.muto and asked_measure == ASKED_NOT_TRACKED:
+        # C8: with a muto extractor only the model says the question is about something not
+        # tracked. Its word is enough to stop a FIGURE (a slot in an answer it calls not tracked).
+        # It is not enough to replace an answer in words: on the first run of the eval (2 Oct) the
+        # model called two questions about the application "not_tracked" and Giulia's answers were
+        # replaced with a sentence about measures. In words only, the turn is flagged and logged.
+        detail = {"concepts": [], "asked_measure": asked_measure, "slots_in_answer": has_slots,
+                  "not_available": bool(not_available), "extractor": "muto"}
+        if has_slots:
+            return Verdict("not_tracked", FAIL, detail)
+        return Verdict("not_tracked", PASS if not_available else FLAG, detail)
+    return Verdict("not_tracked", NOT_APPLICABLE if not (reading.muto and asked_measure == ASKED_NOT_TRACKED)
+                   else PASS)
+
+
+# --------------------------------------------------------------------------------------------
+# The texts the code shows in place of an answer
+# --------------------------------------------------------------------------------------------
+def not_tracked_text(concepts: List[str], lex: Optional[_lexicon.Lexicon] = None) -> str:
+    lex = lex or _lexicon.default()
+    if not concepts:
+        return "Il dato richiesto non è tra le misure della piattaforma."
+    labels = ", ".join(lex.label(c) for c in concepts)
+    text = f"Il dato richiesto ({labels}) non è tra le misure della piattaforma."
+    offer = lex.offer(concepts[0])
+    return text + (f" Posso indicarLe {offer}." if offer else "")
+
+
+def wrong_measure_text(reading: _lexicon.Reading, lex: Optional[_lexicon.Lexicon] = None) -> str:
+    lex = lex or _lexicon.default()
+    asked = ", ".join(lex.label(c) for c in reading.found) or "richiesta"
+    return (f"La risposta preparata non riguardava la misura chiesta ({asked}) e non viene mostrata. "
+            "Può riformulare la domanda nominando il dato che Le serve.")
+
+
+# --------------------------------------------------------------------------------------------
+# All four
+# --------------------------------------------------------------------------------------------
+def run(question: str, final: Mapping[str, Any], fetched: Mapping[str, Any],
+        row_texts: Iterable[str] = (), reading: Optional[_lexicon.Reading] = None,
+        lex: Optional[_lexicon.Lexicon] = None) -> GuardResult:
+    """
+    `final` is the validated JSON of the final turn; `fetched` is {key: value | None} for the keys
+    the tools returned in this turn; `row_texts` is the client text those tools returned.
+    """
+    lex = lex or _lexicon.default()
+    reading = reading or lex.read(question)
+    answer = str(final.get("answer") or "")
+    asked = final.get("asked_measure")
+    v_lit, spans = check_literal(answer, row_texts)
+    verdicts = {
+        "literal": v_lit,
+        "binding": check_binding(answer, final.get("cited_keys") or [], fetched),
+        "measure": check_measure(reading, answer, asked),
+        "not_tracked": check_not_tracked(reading, answer, asked, bool(final.get("not_available"))),
+    }
+    out = GuardResult(verdicts=verdicts, literal_spans=spans)
+    if verdicts["not_tracked"].status == FAIL:
+        out.replaced, out.replacement = True, not_tracked_text(reading.not_tracked, lex)
+    elif verdicts["measure"].status == FAIL:
+        out.replaced, out.replacement = True, wrong_measure_text(reading, lex)
+    elif verdicts["not_tracked"].status == FLAG and verdicts["not_tracked"].detail.get("mixed"):
+        out.appended = not_tracked_text(reading.not_tracked, lex)
+    return out

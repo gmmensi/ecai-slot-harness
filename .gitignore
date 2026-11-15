@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.venv/
+# secrets never live in the tree: keys come from the environment (e.g. NGC_API_KEY)
+.env
+*.env
+# eval runs are written here; publish a run on purpose, not by accident
+eval/runs/

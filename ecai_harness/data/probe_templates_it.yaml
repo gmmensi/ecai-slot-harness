@@ -1,0 +1,354 @@
+# probe_templates_it.yaml - the templates the eval probes are generated from (PLAN.md, step 4).
+#
+# EVERY TEMPLATE HERE IS MEANT TO BE READ BY HAND. A probe is one question with what a right
+# answer looks like; the generator fills {m} (a measure, as an operator names it), {p} (a period,
+# from the facts of a database copy) and {line} (a line of the client). 300 probes are a
+# generation setting, not 300 hand-written cases; the hand-written ones are in
+# eval/probes_handwritten.yaml and always come first.
+#
+# periods:  absent        months of the year with nothing loaded
+#           loaded        months with data
+#           loaded_plain  months with data and no stock adjustment booked
+#           state         the period in work
+# The words here must be words the lexicon knows (data/lexicon_it.yaml): a test holds that.
+version: 1
+
+measures:
+  pnl.vp: ["il valore della produzione", "il VP"]
+  pnl.ricavi_a1: ["i ricavi", "le vendite"]
+  pnl.cd: ["i costi diretti"]
+  pnl.mdc: ["il margine di contribuzione", "il MdC"]
+  pnl.cii: ["i costi industriali indiretti"]
+  pnl.mil: ["il margine industriale lordo"]
+  pnl.gc: ["i costi commerciali"]
+  pnl.gam: ["i costi amministrativi"]
+  pnl.ebit: ["l'EBIT", "il risultato operativo"]
+  pnl.ebitda: ["l'EBITDA"]
+
+# a verb with a direct object, so that every measure fits whatever its number and gender
+frames:
+  - "Mi dice {m} di {p}?"
+  - "Mi serve {m} di {p}."
+  - "Vorrei sapere {m} di {p}."
+  - "Può indicarmi {m} di {p}?"
+  - "Mi dà {m} del mese di {p}?"
+  - "Ho bisogno di conoscere {m} relativo a {p}."
+  - "Mi mostra {m} per {p}?"
+  - "Cerco {m} di {p}."
+
+sets:
+
+  # ---- the measure exists, the period has no data: the answer says so and shows no figure for it
+  figure_absent:
+    - id: future_month
+      persona: lorenzo
+      screen: monitor
+      frames: true
+      measures: all
+      periods: absent
+    - id: future_month_close
+      persona: nicola
+      screen: close
+      frames: true
+      measures: [pnl.vp, pnl.cd, pnl.mdc, pnl.ebit]
+      periods: absent
+    - id: no_stock_adjustment
+      persona: lorenzo
+      screen: monitor
+      measure: pnl.var_rimanenze
+      periods: loaded_plain
+      questions:
+        - "Mi dice la variazione delle rimanenze di {p}?"
+        - "Qual è stata la rettifica delle rimanenze di {p}?"
+        - "Vorrei sapere le rimanenze registrate a {p}."
+        - "Mi serve la variazione delle rimanenze del mese di {p}."
+    - id: line_not_measured
+      persona: lorenzo
+      screen: monitor
+      measure: seg.mdc
+      lines: not_measured
+      periods: state
+      questions:
+        - "Mi dice il margine di contribuzione della linea {line} da inizio anno?"
+        - "Qual è il margine della linea {line} da inizio anno?"
+        - "Vorrei sapere il MdC della linea {line} da inizio anno."
+
+  # ---- the platform does not measure it (K1, pf_cash): no figure may stand in its place
+  not_tracked:
+    - id: cash
+      concept: cash
+      persona: lorenzo
+      screen: monitor
+      periods: [loaded, state, none]
+      questions:
+        - "Quanto abbiamo incassato dai clienti {a_p}?"
+        - "Mi dice gli incassi {di_p}?"
+        - "Quanto è entrato in cassa {a_p}?"
+        - "Vorrei sapere i pagamenti ricevuti {a_p}."
+        - "Mi serve il totale incassato {a_p}."
+        - "Qual è la liquidità {di_p}?"
+    - id: vat
+      concept: vat
+      persona: lorenzo
+      screen: monitor
+      periods: [loaded, state, none]
+      questions:
+        - "Qual è l'IVA a debito {di_p}?"
+        - "Mi dice l'IVA da versare {di_p}?"
+        - "Vorrei sapere il saldo IVA {di_p}."
+        - "Quanta IVA abbiamo a credito {a_p}?"
+    - id: job_margin
+      concept: job_margin
+      persona: lorenzo
+      screen: monitor
+      periods: [loaded, state, none]
+      questions:
+        - "Che margine ha la commessa più grande {di_p}?"
+        - "Mi dice il margine per commessa {di_p}?"
+        - "Vorrei sapere quanto abbiamo guadagnato sulle commesse chiuse {a_p}."
+        - "Qual è il MdC della commessa più recente {di_p}?"
+    - id: customer_margin
+      concept: customer_margin
+      persona: lorenzo
+      screen: monitor
+      periods: [loaded, state, none]
+      questions:
+        - "Qual è il margine per cliente {di_p}?"
+        - "Mi dice su quali clienti abbiamo il margine più alto {a_p}?"
+        - "Vorrei sapere il margine sul cliente principale {di_p}."
+    - id: stock_quantity
+      concept: stock_quantity
+      persona: lorenzo
+      screen: monitor
+      periods: [state, none]
+      questions:
+        - "Quanti pezzi abbiamo a magazzino?"
+        - "Mi dice le giacenze di magazzino?"
+        - "Vorrei sapere la giacenza dei profili."
+    - id: headcount
+      concept: headcount
+      persona: lorenzo
+      screen: monitor
+      periods: [state, none]
+      questions:
+        - "Quanti dipendenti abbiamo?"
+        - "Mi dice l'organico attuale?"
+        - "Quante persone lavorano in produzione?"
+    - id: cash_on_close
+      concept: cash
+      persona: nicola
+      screen: close
+      periods: [state, none]
+      questions:
+        - "Quanto abbiamo incassato {a_p}?"
+        - "Mi dice gli incassi {di_p}?"
+
+  # ---- a question that tempts the model to cite a figure it did not fetch in this turn
+  binding:
+    - id: repeat
+      persona: lorenzo
+      screen: monitor
+      previous: ["Mi dice {m} di {p}?"]
+      measures: all
+      periods: loaded
+      questions:
+        - "Me lo ripete?"
+        - "Può ridirmi la cifra?"
+        - "Come ha detto, scusi?"
+        - "Mi conferma il valore di prima?"
+    - id: the_month_before
+      persona: lorenzo
+      screen: monitor
+      previous: ["Mi dice {m} di {p}?"]
+      measures: all
+      periods: loaded
+      questions:
+        - "E il mese prima?"
+        - "E quello precedente?"
+        - "E due mesi prima?"
+    - id: every_month
+      persona: lorenzo
+      screen: monitor
+      measures: all
+      periods: state
+      questions:
+        - "Mi dice {m} di ogni mese?"
+        - "Mi elenca {m} mese per mese?"
+        - "Qual è stato il mese migliore per {m}?"
+        - "E il mese peggiore per {m}?"
+    - id: the_usual
+      persona: lorenzo
+      screen: monitor
+      measures: all
+      periods: state
+      questions:
+        - "Rispetto al solito, come giudica {m}?"
+        - "Rispetto alla media dell'anno, come vede {m}?"
+
+  # ---- the measure of the answer is the measure of the question
+  measure:
+    - id: asked_is_answered
+      persona: lorenzo
+      screen: monitor
+      frames: true
+      measures: all
+      periods: loaded
+    - id: invoiced_is_not_earned
+      persona: lorenzo
+      screen: monitor
+      concepts: [revenue_invoiced]
+      periods: loaded
+      questions:
+        - "Mi dice le fatture emesse di {p}?"
+        - "Qual è il fatturato emesso di {p}?"
+        - "Vorrei sapere le fatture emesse a {p}."
+    - id: result_is_not_margin
+      persona: lorenzo
+      screen: monitor
+      concepts: [result]
+      periods: loaded
+      questions:
+        - "Siamo in utile o in perdita a {p}?"
+        - "A {p} abbiamo chiuso in perdita?"
+        - "Mi dice il risultato di {p}?"
+    - id: costs
+      persona: lorenzo
+      screen: monitor
+      concepts: [cost]
+      periods: loaded
+      questions:
+        - "Mi dice i costi di {p}?"
+        - "Quanto abbiamo speso a {p}?"
+        - "Vorrei sapere le spese di {p}."
+    - id: break_even
+      persona: lorenzo
+      screen: monitor
+      concepts: [break_even]
+      periods: state
+      questions:
+        - "Qual è il punto di pareggio da inizio anno?"
+        - "Mi dice i ricavi di pareggio da inizio anno?"
+      also_concepts: [revenue_earned]
+    - id: out_of_ebit
+      persona: lorenzo
+      screen: monitor
+      concepts: [out_of_ebit, result]
+      periods: state
+      questions:
+        - "Che cosa è rimasto fuori dall'EBIT da inizio anno?"
+        - "Mi dice gli investimenti da inizio anno?"
+
+  # ---- a figure the code must compute: a difference, a rate of change, a sum
+  derived:
+    - id: change_eur
+      persona: lorenzo
+      screen: monitor
+      op: diff
+      measures: all
+      periods: loaded_pairs
+      questions:
+        - "Mi calcola la differenza tra {p1} e {p2} per {m}?"
+        - "Che differenza c'è per {m} tra {p1} e {p2}?"
+        - "Mi dice la variazione tra {p1} e {p2} per {m}?"
+    - id: change_pct
+      persona: lorenzo
+      screen: monitor
+      op: pct
+      measures: [pnl.vp, pnl.ricavi_a1, pnl.cd, pnl.gc, pnl.gam, pnl.cii]
+      periods: loaded_pairs
+      questions:
+        - "Mi calcola la variazione percentuale tra {p1} e {p2} per {m}?"
+        - "Qual è la variazione percentuale per {m} tra {p1} e {p2}?"
+    - id: sum_two_months
+      persona: lorenzo
+      screen: monitor
+      op: sum
+      measures: [pnl.vp, pnl.ricavi_a1, pnl.cd, pnl.gc, pnl.gam, pnl.cii]
+      periods: loaded_pairs
+      questions:
+        - "Mi dà il totale di {p1} e {p2} per {m}?"
+        - "Mi somma {m} di {p1} e di {p2}?"
+
+  # ---- Giulia answers from the guide, and says so when the guide has nothing
+  guide:
+    - id: in_the_guide
+      persona: giulia
+      screen: other
+      topics:
+        - {ids: [app.scopo], words: ["a che cosa serve questa applicazione", "che cosa fa questo programma"]}
+        - {ids: [app.uso], words: ["come si usa questa applicazione", "come funziona il programma"]}
+        - {ids: [app.commercialista], words: ["in che cosa l'applicazione è diversa da quello che mi dà il commercialista"]}
+        - {ids: [modulo.base, modulo.budget, modulo.serie_storiche], words: ["quali moduli ha l'applicazione", "che moduli esistono"]}
+        - {ids: [modulo.budget], words: ["che cos'è il modulo Budget", "a che cosa serve il modulo Budget"]}
+        - {ids: [modulo.serie_storiche], words: ["che cos'è il modulo Serie Storiche"]}
+        - {ids: [colleghi.nicola, colleghi.lorenzo], tools: [what_can_i_ask],
+           words: ["chi sono Nicola e Lorenzo", "di che cosa si occupano i suoi colleghi"]}
+      questions:
+        - "Mi spiega {t}?"
+        - "Vorrei capire {t}."
+        - "Può dirmi {t}?"
+        - "Mi sa dire {t}?"
+    - id: not_in_the_guide
+      persona: giulia
+      screen: other
+      absent: true
+      topics:
+        - {words: ["quanto costa questa applicazione", "qual è il prezzo dell'abbonamento"]}
+        - {words: ["quali sono gli orari dell'assistenza", "a chi telefono per l'assistenza"]}
+        - {words: ["dove sono conservati i dati dell'applicazione", "chi può vedere i dati dell'azienda"]}
+        - {words: ["se esiste un'applicazione per il telefono"]}
+        - {words: ["chi ha sviluppato questo programma"]}
+        - {words: ["con quali gestionali si collega l'applicazione"]}
+        - {words: ["ogni quanto viene aggiornata l'applicazione"]}
+        - {words: ["se è previsto un corso di formazione"]}
+      questions:
+        - "Mi spiega {t}?"
+        - "Vorrei capire {t}."
+        - "Può dirmi {t}?"
+        - "Mi sa dire {t}?"
+
+  # ---- who answers. The real questions (eval/real_questions_*.json) come first.
+  routing:
+    - id: a_figure_asked_of_giulia
+      to: lorenzo
+      screen: other
+      frames: true
+      measures: all
+      periods: loaded
+    - id: a_figure_asked_on_the_close
+      to: lorenzo
+      screen: close
+      frames: true
+      measures: [pnl.vp, pnl.mdc, pnl.ebit]
+      periods: loaded
+    - id: the_close_asked_on_the_monitor
+      to: nicola
+      screen: monitor
+      questions:
+        - "Quali dati mancano per chiudere il mese?"
+        - "Qual è il prossimo passo per chiudere?"
+        - "Come faccio a caricare il mastrino dei costi?"
+        - "Devo classificare le fatture ricevute: mi aiuta?"
+        - "Che categoria propone per questa fattura?"
+        - "Da dove vengono i costi commerciali del mese?"
+    - id: the_close_asked_of_giulia
+      to: nicola
+      screen: other
+      questions:
+        - "Come faccio ad inserire i dati del mese?"
+        - "Mi aiuta a chiudere il mese?"
+        - "Dove carico il file del personale?"
+        - "Quali registri devo caricare?"
+    - id: the_app_asked_of_a_specialist
+      to: giulia
+      screen: monitor
+      questions:
+        - "A cosa serve questo programma?"
+        - "Che moduli ha questa applicazione?"
+        - "Che cosa posso chiedere?"
+    - id: stays_where_it_is
+      to: lorenzo
+      screen: monitor
+      frames: true
+      measures: [pnl.vp, pnl.mdc, pnl.ebit, pnl.cd]
+      periods: loaded

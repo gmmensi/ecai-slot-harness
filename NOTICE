@@ -1,0 +1,10 @@
+ecai-slot-harness
+Copyright 2026 ECONOVA-AI SRL
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The synthetic company in this repository, ACME S.r.l., is fictitious. Its books were generated
+from a seed and computed once by ECONOVA-AI SRL's own accounting engine, which is not part of this
+repository; any resemblance to a real company is coincidental.
+
+No model weights and no model runtime are included. See THIRD_PARTY.md.

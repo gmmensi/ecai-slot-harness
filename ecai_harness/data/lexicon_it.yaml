@@ -1,0 +1,131 @@
+# lexicon_it.yaml - the words of a question, and the concept each one asks for.
+#
+# CONTRACT.md section 7 (the measure check) and section 10 (who answers). This file is DATA: it is
+# meant to grow from the real questions the product owner collects. A new word is a line here, not a code change.
+# Words are matched whole, without accents and without regard to case; a phrase of several words is
+# matched as written.
+#
+#   words      any of these names the concept
+#   all_of     every group must be present (one word of each): "commessa" AND "margine"
+#   allows     the concepts this entry admits in an answer (default: itself)
+#   tracked    false = the platform does not measure it (the fourth check)
+#   replaces   a tracked concept this entry takes the place of when it matches
+#   label      how the concept is named to the operator
+#   offer      what the replacement text offers in its place
+#   persona    who answers a question on it: lorenzo | nicola | giulia
+version: 1
+
+concepts:
+  revenue_earned:
+    label: "ricavi"
+    persona: lorenzo
+    words: [ricavi, ricavo, valore della produzione, vp, vendite, venduto]
+  revenue_invoiced:
+    label: "fatturato emesso"
+    persona: lorenzo
+    words: [fatture emesse, fatturato emesso]
+  # F1 (the product owner, 28 Sept): the word "fatturato" in a question admits BOTH readings. Lorenzo answers
+  # with earned revenue, says so, and the basis is on the figure.
+  fatturato:
+    label: "fatturato"
+    persona: lorenzo
+    words: [fatturato, fatturati, fatturare, fatturazione]
+    allows: [revenue_invoiced, revenue_earned]
+  margin:
+    label: "margine"
+    persona: lorenzo
+    # "margine di contribuzione" and "margine industriale lordo" added by the product owner, 28 Sept
+    words: [margine, margini, mdc, contribuzione, margine di contribuzione,
+            margine industriale lordo, mil, marginalita]
+  cost:
+    label: "costi"
+    persona: lorenzo
+    words: [costi, costo, acquisti, spese, spesa, speso, ammortamenti, ammortamento]
+  result:
+    label: "risultato"
+    persona: lorenzo
+    words: [ebit, ebitda, risultato, risultato operativo, l utile, utile operativo, utile netto,
+            in utile, perdita, perdite, in perdita, redditivita]
+  inventory:
+    label: "rimanenze"
+    persona: lorenzo
+    words: [rimanenze, rettifica rimanenze, variazione delle rimanenze, magazzino]
+  out_of_ebit:
+    label: "voci fuori dall'EBIT"
+    persona: lorenzo
+    words: [fuori dall ebit, fuori ebit, investimenti, capitalizzati, capitalizzato,
+            ricavi pluriennali, altri costi, altri ricavi]
+  break_even:
+    label: "pareggio"
+    persona: lorenzo
+    words: [pareggio, punto di pareggio, break even, break-even]
+  progress:
+    label: "avanzamento della revisione"
+    persona: nicola
+    words: [in sospeso, da decidere, da classificare, righe, decise, pending, non classificate,
+            non classificati, revisione]
+  # A question on how the period went as a whole: every measured concept may appear in the answer.
+  overview:
+    label: "andamento"
+    persona: lorenzo
+    words: [andamento, sintesi, quadro, riepilogo, conto economico, come e andato, come e andata,
+            com e andato, com e andata, come sta andando, come va, panoramica]
+    allows: "*"
+
+  # ---- not tracked (CONTRACT.md section 7, the list of the first release; C6) ----
+  cash:
+    tracked: false
+    label: "incassi"
+    words: [incassi, incasso, incassato, incassati, cassa, liquidita, pagamenti ricevuti, pagato,
+            pagamenti]
+    offer: "il valore della produzione o il fatturato emesso del periodo, che sono misure diverse"
+  vat:
+    tracked: false
+    label: "IVA"
+    # the contract's table also has "imposta": left out, because "come si imposta" is a how-to
+    words: [iva, imposta sul valore aggiunto, imposte]
+    offer: "gli imponibili delle fatture emesse e ricevute, che non sono un saldo IVA"
+  job_margin:
+    tracked: false
+    label: "margine per commessa"
+    all_of: [[commessa, commesse], [margine, margini, mdc, marginalita, guadagno, guadagnato]]
+    replaces: [margin]
+    offer: "il margine di contribuzione per linea, da inizio anno"
+  customer_margin:
+    tracked: false
+    label: "margine per cliente"
+    all_of: [[cliente, clienti], [margine, margini, mdc, marginalita, guadagno, guadagnato]]
+    replaces: [margin]
+    offer: "il margine di contribuzione per linea, da inizio anno"
+  stock_quantity:
+    tracked: false
+    label: "quantità a magazzino"
+    words: [quantita a magazzino, pezzi a magazzino, giacenza, giacenze, quanti pezzi]
+    # "le giacenze di magazzino" asks for quantities: the word "magazzino" alone must not turn it
+    # into a question on the value of the stock (found by the eval's own probes, 2 Oct)
+    replaces: [inventory]
+    offer: "la variazione delle rimanenze a valore, dove è stata registrata"
+  headcount:
+    tracked: false
+    label: "organico"
+    words: [dipendenti, organico, quante persone, numero di addetti]
+    offer: "il costo del personale dentro i costi del periodo"
+
+# Who answers (section 10). Read after the concepts: these words name the FIELD of a question
+# when it carries no measure.
+routing:
+  nicola:
+    words: [caricare, carico, caricamento, carica, upload, file, inserire, inserimento, inserisco,
+            chiudere, chiusura, chiudo, mancano, manca, prossimo passo, classificare,
+            classificazione, categoria, fatture ricevute, registro, registri, mastrino, mastrini,
+            paghe, procedura, conferma, confermare, approvato, approvate, approvare, approvazione,
+            # where a figure of the month came from is Nicola's (section 10): he has explain_figure
+            da dove viene, da dove vengono, da dove arriva, da dove arrivano, provenienza, fonte, fonti,
+            chi ha caricato, quando e stato caricato]
+  lorenzo:
+    words: [confronto, confronta, confronti, rispetto a, per linea, per segmento, composizione,
+            analisi, report, rapporto, scostamento, scostamenti]
+  giulia:
+    words: [come faccio, come si, come posso, dove trovo, dove si trova, a cosa serve, che cosa e,
+            cos e, cosa posso chiedere, cosa puoi fare, questo programma, questa applicazione,
+            l applicazione, il programma, modulo, moduli]

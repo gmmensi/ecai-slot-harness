@@ -1,0 +1,24 @@
+# harness.yaml - which model the harness may run, with which settings.
+#
+# A model not listed under `policies` is refused: there is no silent default. `enabled: false` keeps
+# the assistant off unless a command is run with --force. The settings below are the ones the
+# private evaluations measured; thinking is off for both models (thinking on scored lower on the
+# slot contract for the models tried).
+ai_models:
+  agent:
+    enabled: false
+    interactive_model: "gemma4:26b"     # answers the operator
+    async_model: "qwen3.8:27b"          # longer, slower work (reports)
+    max_turns: 6
+    keep_alive: "15m"
+    request_timeout_s: 240
+    crawl_timeout_s: 60                 # no token for this long: abort and degrade, never hang
+    policies:
+      # needs_manifest: a model that reads only the last few tool schemas gets the tool list
+      # written into the system prompt as well.
+      "gemma4:26b":  {needs_manifest: false, think: false, num_ctx: 16384, num_predict: 900}
+      "qwen3.8:27b": {needs_manifest: false, think: false, num_ctx: 16384, num_predict: 900}
+      # NVIDIA Nemotron served by NVIDIA NIM: a candidate for the CINECA Open Hackathon (2-17 Dec
+      # 2026). It enters this list once its NIM model and endpoint are fixed, with `runtime: nim`,
+      # and is measured on the same probes with the same scorer as every model above.
+    excluded_models: []

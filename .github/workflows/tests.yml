@@ -1,0 +1,24 @@
+name: tests
+on:
+  push:
+  pull_request:
+jobs:
+  pytest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pyyaml pandas pytest
+      - name: tests (no model, no database, nothing skipped)
+        shell: bash
+        run: |
+          python -m pytest -q -rs | tee pytest.out
+          ! grep -E "[0-9]+ skipped" pytest.out

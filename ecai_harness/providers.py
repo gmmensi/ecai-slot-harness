@@ -1,0 +1,804 @@
+# SPDX-License-Identifier: Apache-2.0
+"""
+providers.py — the model behind one interface: `chat(model, messages, tools, think, options,
+keep_alive) -> ChatResult`.
+
+Ported from branch `local-agent` (`ai_agent.py`, commit 3de498c, 18 Aug 2026). Code unchanged, with one exception: the client no longer asks the app (`utils`) for the
+Ollama URL. It takes `url=`, else the environment variable `ECAI_OLLAMA_URL`, else localhost. The
+package imports nothing from the v2.x application.
+
+`OllamaChatClient` streams /api/chat with a wall timeout and a crawl detector (no chunk within
+`crawl_timeout_s` aborts): the bake-off of 15 Aug saw a runner fall below 1 tok/s and hold a
+request for 11 minutes. `FakeOllama` is the test double with the same interface, so no test needs
+a live model.
+"""
+from __future__ import annotations
+
+import glob
+import hashlib
+import json
+import os
+import queue
+import re
+import threading
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, Iterator, List, Optional, Protocol, runtime_checkable
+
+
+@runtime_checkable
+class Provider(Protocol):
+    """
+    What the loop needs from a model runtime, and nothing else. Implemented by `OllamaChatClient`
+    and `FakeOllama`; `RelayProvider` (the tenant box reached through the cloud relay) is declared
+    below and built in step 7 of PLAN.md. FreeToken (OpenAI- and Anthropic-compatible API) is a
+    backup runtime that will sit behind this same interface, tested later (the product owner, 28 Sept 2026).
+
+    `format` is a JSON schema for the final turn. It is never sent together with `tools`: on all
+    three candidate models that suppressed the tool call (review of 27 Sept, 7.5).
+    """
+    url: str
+
+    def ping(self, timeout: float = 3.0) -> bool: ...
+    def version(self, timeout: float = 3.0) -> Optional[str]: ...
+    def models(self, timeout: float = 5.0) -> List[str]: ...
+    def has_model(self, name: str) -> bool: ...
+    def describe(self, model: str, timeout: float = 10.0) -> Dict[str, Any]: ...
+    def chat(self, model: str, messages: List[Dict[str, Any]], tools: Optional[List[Dict[str, Any]]] = None,
+             think: bool = False, options: Optional[Dict[str, Any]] = None, keep_alive: str = "15m",
+             format: Optional[Dict[str, Any]] = None) -> "ChatResult": ...
+
+
+class AgentUnavailable(Exception):
+    """Ollama unreachable, model missing, or the model policy refused. Callers degrade to a banner."""
+
+
+class AgentTimeout(Exception):
+    """A request exceeded the wall timeout or crawled (no chunk within crawl_timeout_s)."""
+
+
+@dataclass
+class ChatResult:
+    content: str = ""
+    thinking: str = ""
+    tool_calls: List[Dict[str, Any]] = field(default_factory=list)
+    ttft_s: Optional[float] = None
+    wall_s: float = 0.0
+    prompt_eval_count: int = 0
+    prompt_eval_s: float = 0.0
+    eval_count: int = 0
+    eval_s: float = 0.0
+    load_s: float = 0.0
+    done_reason: Optional[str] = None
+
+
+class OllamaChatClient:
+    """Thin, dependency-free client for /api/chat (streaming, tools) with timeout and crawl detection."""
+
+    def __init__(self, url: Optional[str] = None, request_timeout_s: int = 240, crawl_timeout_s: int = 60):
+        if url is None:
+            url = os.environ.get("ECAI_OLLAMA_URL") or "http://localhost:11434"
+        self.url = url.rstrip("/")
+        self.request_timeout_s = request_timeout_s
+        self.crawl_timeout_s = crawl_timeout_s
+
+    # -- reachability -------------------------------------------------------------------------
+    def ping(self, timeout: float = 3.0) -> bool:
+        try:
+            with urllib.request.urlopen(f"{self.url}/api/version", timeout=timeout) as r:
+                return r.status == 200
+        except Exception:  # noqa: BLE001
+            return False
+
+    def models(self, timeout: float = 5.0) -> List[str]:
+        try:
+            with urllib.request.urlopen(f"{self.url}/api/tags", timeout=timeout) as r:
+                d = json.load(r)
+            return [m.get("name", "") for m in d.get("models", [])]
+        except Exception:  # noqa: BLE001
+            return []
+
+    def has_model(self, name: str) -> bool:
+        return name in self.models()
+
+    def version(self, timeout: float = 3.0) -> Optional[str]:
+        try:
+            with urllib.request.urlopen(f"{self.url}/api/version", timeout=timeout) as r:
+                return str(json.load(r).get("version") or "") or None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def describe(self, model: str, timeout: float = 10.0) -> Dict[str, Any]:
+        """
+        What the runtime says the model IS: digest (from /api/tags), architecture, parameter
+        count, experts, quantisation and capabilities (from /api/show). A field the runtime does
+        not give is None, never a guess.
+        """
+        out: Dict[str, Any] = {"model": model, "digest": None, "family": None, "parameter_size": None,
+                               "quantization": None, "architecture": None, "parameter_count": None,
+                               "expert_count": None, "expert_used_count": None, "capabilities": None}
+        try:
+            with urllib.request.urlopen(f"{self.url}/api/tags", timeout=timeout) as r:
+                for m in json.load(r).get("models", []):
+                    if m.get("name") == model:
+                        out["digest"] = m.get("digest")
+                        break
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            req = urllib.request.Request(f"{self.url}/api/show", data=json.dumps({"model": model}).encode("utf-8"),
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                d = json.load(r)
+            det, info = d.get("details") or {}, d.get("model_info") or {}
+            out["family"] = det.get("family")
+            out["parameter_size"] = det.get("parameter_size")
+            out["quantization"] = det.get("quantization_level")
+            out["architecture"] = info.get("general.architecture")
+            out["parameter_count"] = info.get("general.parameter_count")
+            for k, v in info.items():
+                if k.endswith(".expert_count"):
+                    out["expert_count"] = v
+                elif k.endswith(".expert_used_count"):
+                    out["expert_used_count"] = v
+            out["capabilities"] = d.get("capabilities")
+        except Exception:  # noqa: BLE001
+            pass
+        return out
+
+    # -- chat ---------------------------------------------------------------------------------
+    def chat(self, model: str, messages: List[Dict[str, Any]], tools: Optional[List[Dict[str, Any]]] = None,
+             think: bool = False, options: Optional[Dict[str, Any]] = None, keep_alive: str = "15m",
+             format: Optional[Dict[str, Any]] = None) -> ChatResult:
+        if tools and format is not None:
+            raise ValueError("format and tools in one request: the tool call is suppressed (review 27 Sept, 7.5); "
+                             "the final JSON turn is its own generation")
+        body = {"model": model, "messages": messages, "stream": True, "think": think, "keep_alive": keep_alive,
+                "options": options or {}}
+        if tools:
+            body["tools"] = tools
+        if format is not None:
+            body["format"] = format
+        req = urllib.request.Request(f"{self.url}/api/chat", data=json.dumps(body).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"})
+        t0 = time.perf_counter()
+        try:
+            # First byte may take a model LOAD (30-50 s on the appliance) plus a queue behind another
+            # request: allow the wall timeout here; the crawl timeout applies between chunks.
+            resp = urllib.request.urlopen(req, timeout=self.request_timeout_s)
+        except urllib.error.HTTPError as exc:
+            detail = ""
+            try:
+                detail = exc.read().decode("utf-8", errors="replace")[:300]
+            except Exception:  # noqa: BLE001
+                pass
+            if exc.code == 404:
+                raise AgentUnavailable(f"modello non trovato su Ollama: {model} {detail}") from exc
+            raise AgentUnavailable(f"Ollama HTTP {exc.code}: {detail}") from exc
+        except (urllib.error.URLError, ConnectionError, OSError) as exc:
+            raise AgentUnavailable(f"Ollama non raggiungibile su {self.url}: {exc}") from exc
+        try:
+            return self._read_stream(resp, t0)
+        finally:
+            try:
+                resp.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _read_stream(self, resp, t0: float) -> ChatResult:
+        """
+        Read the NDJSON stream on a helper thread; the main thread waits per chunk with
+        crawl_timeout_s and for the whole request with request_timeout_s. Either overrun aborts.
+        """
+        q: "queue.Queue" = queue.Queue()
+
+        def pump():
+            try:
+                for raw in resp:
+                    q.put(raw)
+                q.put(None)
+            except Exception as exc:  # noqa: BLE001
+                q.put(exc)
+
+        threading.Thread(target=pump, daemon=True).start()
+        r = ChatResult()
+        content, thinking = [], []
+        while True:
+            remaining = self.request_timeout_s - (time.perf_counter() - t0)
+            if remaining <= 0:
+                raise AgentTimeout(f"richiesta oltre {self.request_timeout_s}s")
+            try:
+                item = q.get(timeout=min(self.crawl_timeout_s, remaining))
+            except queue.Empty:
+                raise AgentTimeout(f"nessun token per {self.crawl_timeout_s}s (runner in stallo)")
+            if item is None:
+                break
+            if isinstance(item, Exception):
+                raise AgentTimeout(f"stream interrotto: {item}")
+            line = item.decode("utf-8", errors="replace").strip() if isinstance(item, bytes) else str(item).strip()
+            if not line:
+                continue
+            try:
+                chunk = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            msg = chunk.get("message") or {}
+            c, th, tc = msg.get("content") or "", msg.get("thinking") or "", msg.get("tool_calls") or []
+            if (c or tc) and r.ttft_s is None:
+                r.ttft_s = time.perf_counter() - t0
+            if c:
+                content.append(c)
+            if th:
+                thinking.append(th)
+            if tc:
+                r.tool_calls.extend(tc)
+            if chunk.get("done"):
+                r.prompt_eval_count = int(chunk.get("prompt_eval_count", 0) or 0)
+                r.prompt_eval_s = (chunk.get("prompt_eval_duration", 0) or 0) / 1e9
+                r.eval_count = int(chunk.get("eval_count", 0) or 0)
+                r.eval_s = (chunk.get("eval_duration", 0) or 0) / 1e9
+                r.load_s = (chunk.get("load_duration", 0) or 0) / 1e9
+                r.done_reason = chunk.get("done_reason")
+        r.content, r.thinking = "".join(content), "".join(thinking)
+        r.wall_s = time.perf_counter() - t0
+        if r.ttft_s is None:
+            r.ttft_s = r.wall_s
+        return r
+
+
+class FakeOllama:
+    """
+    Test double with the client's interface. `script` is a list of responses in order; each is a
+    dict {content, tool_calls, thinking} or an Exception to raise. Records every request in `.requests`.
+    """
+
+    def __init__(self, script: List[Any], url: str = "fake://ollama"):
+        self.script = list(script)
+        self.requests: List[Dict[str, Any]] = []
+        self.url = url
+
+    def ping(self, timeout: float = 3.0) -> bool:
+        return True
+
+    def models(self, timeout: float = 5.0) -> List[str]:
+        return ["fake"]
+
+    def has_model(self, name: str) -> bool:
+        return True
+
+    def version(self, timeout: float = 3.0) -> Optional[str]:
+        return "fake"
+
+    def describe(self, model: str, timeout: float = 10.0) -> Dict[str, Any]:
+        return {"model": model, "digest": "fake", "family": "fake", "parameter_size": None,
+                "quantization": None, "architecture": "fake", "parameter_count": None,
+                "expert_count": None, "expert_used_count": None, "capabilities": ["completion", "tools"]}
+
+    def chat(self, model, messages, tools=None, think=False, options=None, keep_alive="15m",
+             format=None) -> ChatResult:
+        if tools and format is not None:
+            raise ValueError("format and tools in one request")
+        self.requests.append({"model": model, "messages": [dict(m) for m in messages], "tools": tools,
+                              "think": think, "options": options, "keep_alive": keep_alive,
+                              "format": format})
+        if not self.script:
+            raise AssertionError("FakeOllama: script exhausted")
+        step = self.script.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        r = ChatResult(content=step.get("content", ""), thinking=step.get("thinking", ""),
+                       tool_calls=[{"function": {"name": tc[0], "arguments": tc[1]}} if isinstance(tc, tuple) else tc
+                                   for tc in step.get("tool_calls", [])],
+                       ttft_s=0.01, wall_s=0.02, prompt_eval_count=100, prompt_eval_s=0.1,
+                       eval_count=step.get("eval_count", 20), eval_s=0.5, done_reason="stop")
+        return r
+
+
+class RelayProvider:
+    """
+    The tenant box reached through the cloud relay: the box connects OUTBOUND, pulls jobs, streams
+    tokens back. One box, one tenant (the product owner, 28 Sept 2026). NOT BUILT: PLAN.md step 7.
+    """
+
+    def __init__(self, *args, **kwargs):
+        raise NotImplementedError("RelayProvider is not built yet (v3/harness/PLAN.md, step 7)")
+
+
+# =============================================================================================
+# Strata — the OpenAI-compatible local runtime (v3/strata_assessment_20261011.md §4, §9 step 1)
+# =============================================================================================
+#
+# Strata serves ONE model on 127.0.0.1:8080 (`GET /health`, `GET /v1/models`, `GET /props`,
+# `POST /v1/chat/completions`, SSE when `stream` is true). The loop speaks Ollama's shapes
+# (`think`, `options`, `format`, tool results as `{"role": "tool", "tool_name": …}`, tool calls
+# with `arguments` as a dict); this provider translates both ways so the loop, the eval and the
+# bake-off are not changed. What has no counterpart is said, not guessed:
+#   - `num_ctx` is fixed at server start (`--max-context`); it is reported by `describe()`,
+#     never sent;
+#   - `keep_alive` does not exist (one resident model); ignored;
+#   - the final JSON turn uses `response_format: json_schema`, which Strata VALIDATES (no
+#     grammar); a failure is HTTP 502 / an SSE error `structured_output_failed` with no content.
+#     That comes back as a ChatResult with empty content and `done_reason` set, so the loop's
+#     own single retry fires (CONTRACT, the final turn);
+#   - the model digest is NOT given by the server. `describe()` reads it from the harness's
+#     digest store, written by `fingerprint()` from the `.done` marks Strata's setup leaves
+#     (`sha256 <hex>`, newer setups) or by hashing the GGUF shards (older ones). Until then the
+#     digest is None and a strict provenance run refuses, as ground rule 1 wants.
+
+STRATA_DEFAULT_URL = "http://127.0.0.1:8080"
+STRATA_URL_ENV = "ECAI_STRATA_URL"
+STRATA_HOME_ENV = "ECAI_STRATA_HOME"                      # the program folder: configs, engine/BUILD.json
+STRATA_DIGEST_STORE = Path(__file__).resolve().parent / "data" / "strata_digests.json"
+_STRATA_SHARD_RE = re.compile(r"^(?P<stem>.*)-(?P<i>\d{5})-of-(?P<n>\d{5})\.gguf$", re.I)
+_FINISH_TO_DONE = {"stop": "stop", "tool_calls": "stop", "length": "length"}
+
+
+def strata_home() -> Path:
+    return Path(os.environ.get(STRATA_HOME_ENV) or (Path.home() / "Strata"))
+
+
+def options_to_openai(options: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Ollama `options` → Chat Completions parameters. `num_ctx` has no request-level counterpart."""
+    out: Dict[str, Any] = {}
+    if not options:
+        return out
+    if "temperature" in options:
+        out["temperature"] = options["temperature"]
+    if options.get("num_predict"):
+        out["max_tokens"] = int(options["num_predict"])
+    for k in ("seed", "top_p", "presence_penalty", "frequency_penalty"):
+        if k in options:
+            out[k] = options[k]
+    return out
+
+
+def to_openai_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Ollama-shaped history → Chat Completions history. Assistant tool calls get an `id` (kept if
+    the provider gave one) and arguments as a JSON string; each following `role: tool` message is
+    paired with those ids IN ORDER, which is the order the loop appends them in.
+    """
+    out: List[Dict[str, Any]] = []
+    pending: List[str] = []
+    for i, m in enumerate(messages):
+        role = m.get("role")
+        if role == "assistant":
+            new: Dict[str, Any] = {"role": "assistant", "content": m.get("content") or ""}
+            if m.get("thinking"):            # think on: the turn's reasoning goes back with its tool call
+                new["reasoning_content"] = m["thinking"]
+            calls = m.get("tool_calls") or []
+            if calls:
+                pending = []
+                conv = []
+                for j, tc in enumerate(calls):
+                    fn = tc.get("function") or {}
+                    cid = str(tc.get("id") or f"call_{i}_{j}")
+                    args = fn.get("arguments")
+                    if not isinstance(args, str):
+                        args = json.dumps({} if args is None else args, ensure_ascii=False)
+                    conv.append({"id": cid, "type": "function",
+                                 "function": {"name": str(fn.get("name") or ""), "arguments": args}})
+                    pending.append(cid)
+                new["tool_calls"] = conv
+            out.append(new)
+        elif role == "tool":
+            if not pending:
+                raise ValueError("a tool result without a preceding tool call cannot be paired with an id")
+            out.append({"role": "tool", "tool_call_id": pending.pop(0), "content": m.get("content") or ""})
+        else:
+            out.append({"role": str(role), "content": m.get("content") or ""})
+    return out
+
+
+class _ToolCallAssembler:
+    """Tool calls arrive by `index`, the name first and the arguments piece by piece."""
+
+    def __init__(self):
+        self.calls: Dict[int, Dict[str, Any]] = {}
+
+    def add(self, deltas: List[Dict[str, Any]]) -> None:
+        for d in deltas or []:
+            idx = int(d.get("index", len(self.calls)))
+            slot = self.calls.setdefault(idx, {"id": None, "name": "", "args": ""})
+            if d.get("id"):
+                slot["id"] = str(d["id"])
+            fn = d.get("function") or {}
+            if fn.get("name"):
+                slot["name"] = str(fn["name"])
+            if fn.get("arguments"):
+                slot["args"] += str(fn["arguments"])
+
+    def result(self) -> List[Dict[str, Any]]:
+        out = []
+        for idx in sorted(self.calls):
+            s = self.calls[idx]
+            args: Any = {}
+            if s["args"]:
+                try:
+                    args = json.loads(s["args"])
+                except json.JSONDecodeError:
+                    args = s["args"]                       # the loop keeps a string as {"_raw": …}
+            tc: Dict[str, Any] = {"function": {"name": s["name"], "arguments": args}}
+            if s["id"]:
+                tc["id"] = s["id"]
+            out.append(tc)
+        return out
+
+
+class StrataProvider:
+    """Strata behind the Provider interface. Dependency-free (urllib), streaming, timeouts as Ollama's."""
+
+    def __init__(self, url: Optional[str] = None, request_timeout_s: int = 240, crawl_timeout_s: int = 60,
+                 home: Optional[str] = None, api_key: Optional[str] = None):
+        if url is None:
+            url = os.environ.get(STRATA_URL_ENV) or STRATA_DEFAULT_URL
+        self.url = url.rstrip("/")
+        self.request_timeout_s = request_timeout_s
+        self.crawl_timeout_s = crawl_timeout_s
+        self.home = Path(home) if home else strata_home()
+        self.api_key = api_key or os.environ.get("ECAI_STRATA_API_KEY")
+
+    # -- http ---------------------------------------------------------------------------------
+    def _headers(self) -> Dict[str, str]:
+        h = {"Content-Type": "application/json"}
+        if self.api_key:
+            h["Authorization"] = f"Bearer {self.api_key}"
+        return h
+
+    def _get_json(self, path: str, timeout: float) -> Optional[Dict[str, Any]]:
+        try:
+            req = urllib.request.Request(f"{self.url}{path}", headers=self._headers())
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                if r.status != 200:
+                    return None
+                return json.load(r)
+        except Exception:  # noqa: BLE001
+            return None
+
+    # -- reachability -------------------------------------------------------------------------
+    def health(self, timeout: float = 3.0) -> Optional[Dict[str, Any]]:
+        """`/health`: status, model, loaded, max_context. None when the server does not answer 200."""
+        return self._get_json("/health", timeout)
+
+    def ping(self, timeout: float = 3.0) -> bool:
+        return self.health(timeout) is not None
+
+    def version(self, timeout: float = 3.0) -> Optional[str]:
+        """The engine version: `/props` build_info ("Strata 0.1.41"), else `/v1/status` engine,
+        else the local `engine/BUILD.json`. None when none of them says."""
+        props = self._get_json("/props", timeout) or {}
+        bi = str(props.get("build_info") or "")
+        if bi.lower().startswith("strata "):
+            return bi.split(None, 1)[1].strip() or None
+        status = self._get_json("/v1/status", timeout) or {}
+        if status.get("engine"):
+            return str(status["engine"])
+        # Project Maya (mw00/project-maya, Strata's engine built for GLM-5.3-Flash) leaves `build_info`
+        # and `engine` empty and names its own version in `/health`; said as "maya <version>".
+        health = self._get_json("/health", timeout) or {}
+        if health.get("version"):
+            return f"maya {health['version']}"
+        try:
+            d = json.loads((self.home / "engine" / "BUILD.json").read_text(encoding="utf-8"))
+            return str(d.get("version") or "") or None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def models(self, timeout: float = 5.0) -> List[str]:
+        d = self._get_json("/v1/models", timeout) or {}
+        return [str(m.get("id") or "") for m in d.get("data", []) if m.get("id")]
+
+    def has_model(self, name: str) -> bool:
+        return name in self.models()
+
+    # -- what the model IS ----------------------------------------------------------------------
+    def config_for(self, model: str) -> Optional[Dict[str, Any]]:
+        """The `strata-<x>.json` (or Maya's `maya-<x>.json`) whose `model_name` is `model`, read from the program folder."""
+        for p in sorted(glob.glob(str(self.home / "strata-*.json")) + glob.glob(str(self.home / "maya-*.json"))):
+            if p.endswith(".shared-settings.json"):
+                continue
+            try:
+                d = json.loads(Path(p).read_text(encoding="utf-8"))
+            except Exception:  # noqa: BLE001
+                continue
+            if d.get("model_name") == model:
+                d["_path"] = p
+                return d
+        return None
+
+    @staticmethod
+    def shards_of(config: Dict[str, Any]) -> List[str]:
+        """Every GGUF shard the config's `--native` / `--ple-gguf` files belong to (the split's siblings included).
+        A Maya config names no shard: its `--glm-pack DIR` is the pack the installer builds INSIDE the model
+        folder, so the shards are that folder's GGUF files (the pack's own folder holds none)."""
+        args = list(config.get("args") or [])
+        paths = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ("--native", "--ple-gguf")]
+        out: List[str] = []
+        for i, a in enumerate(args[:-1]):
+            if a in ("--glm-pack", "--pack"):              # (--pack: Maya's DeepSeek config, the same layout)
+                out.extend(glob.glob(os.path.join(os.path.dirname(os.path.normpath(args[i + 1])), "*.gguf")))
+        for p in paths:
+            m = _STRATA_SHARD_RE.match(os.path.basename(p))
+            if m:
+                pattern = os.path.join(os.path.dirname(p), f"{m.group('stem')}-*-of-{m.group('n')}.gguf")
+                out.extend(glob.glob(pattern))
+            else:
+                out.append(p)
+        return sorted(set(os.path.normpath(x) for x in out))
+
+    def _fingerprints(self) -> Dict[str, Any]:
+        try:
+            return json.loads((self.home / "data" / "gguf_fingerprints.json").read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            return {}
+
+    @staticmethod
+    def _load_store() -> Dict[str, Any]:
+        try:
+            return json.loads(STRATA_DIGEST_STORE.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            return {}
+
+    @staticmethod
+    def _stat(path: str) -> Dict[str, Any]:
+        st = os.stat(path)
+        return {"path": path, "size": st.st_size, "mtime": int(st.st_mtime)}
+
+    def describe(self, model: str, timeout: float = 10.0) -> Dict[str, Any]:
+        """
+        Ollama's keys plus Strata's own. `digest` comes from the digest store only (see
+        `fingerprint`); a shard that moved, grew or was replaced since makes it None again.
+        """
+        out: Dict[str, Any] = {"model": model, "digest": None, "family": None, "parameter_size": None,
+                               "quantization": None, "architecture": None, "parameter_count": None,
+                               "expert_count": None, "expert_used_count": None, "capabilities": None,
+                               "runtime": "strata", "engine_version": self.version(timeout=min(timeout, 3.0)),
+                               "max_context": None, "config": None, "shards": [], "digest_source": None}
+        h = self.health(timeout=min(timeout, 3.0)) or {}
+        if h.get("model") == model and h.get("max_context") is not None:
+            out["max_context"] = h.get("max_context")
+        cfg = self.config_for(model)
+        if cfg is None:
+            return out
+        out["config"] = cfg.get("_path")
+        out["capabilities"] = ["completion", "tools"]
+        shards = self.shards_of(cfg)
+        out["shards"] = shards
+        if shards:
+            base = os.path.basename(shards[0])
+            for key, fp in self._fingerprints().items():
+                if any(os.path.basename(f) == base for f in fp.get("files", [])):
+                    out["family"] = key.split("/", 1)[0]
+                    out["quantization"] = key.split("/", 1)[-1]
+                    out["architecture"] = fp.get("arch")
+                    out["parameter_size"] = f"{fp.get('bytes', 0) / 1e9:.1f} GB" if fp.get("bytes") else None
+                    break
+            if out["quantization"] is None:
+                m = _STRATA_SHARD_RE.match(base)
+                out["quantization"] = (m.group("stem").rsplit("-", 1)[-1] if m else None)
+        rec = self._load_store().get(model)
+        if rec and [dict(s, sha256=None, source=None) for s in rec.get("shards", [])] == \
+                [dict(self._stat(p), sha256=None, source=None) for p in shards if os.path.exists(p)] and shards:
+            out["digest"] = rec.get("digest")
+            out["digest_source"] = rec.get("source")
+        return out
+
+    def fingerprint(self, model: str, progress=None) -> Dict[str, Any]:
+        """
+        Compute and store the model digest: per shard the `sha256 <hex>` of its `.done` mark when
+        present, else the file's SHA-256 (84 to 111 GB: minutes, once). The model digest is the
+        SHA-256 of the sorted "basename sha256" lines. Returns `describe(model)` afterwards.
+        """
+        cfg = self.config_for(model)
+        if cfg is None:
+            raise AgentUnavailable(f"nessun strata-*.json con model_name={model!r} in {self.home}")
+        shards = self.shards_of(cfg)
+        if not shards:
+            raise AgentUnavailable(f"la configurazione {cfg.get('_path')} non indica file GGUF")
+        rows = []
+        sources = set()
+        for p in shards:
+            if not os.path.exists(p):
+                raise AgentUnavailable(f"shard mancante: {p}")
+            sha, source = None, None
+            done = Path(p + ".done")
+            if done.exists():
+                txt = done.read_text(encoding="utf-8", errors="replace").strip()
+                m = re.match(r"^sha256\s+([0-9a-fA-F]{64})$", txt)
+                if m:
+                    sha, source = m.group(1).lower(), "done-mark"
+            if sha is None:
+                hsh = hashlib.sha256()
+                with open(p, "rb") as fh:
+                    while True:
+                        block = fh.read(64 * 1024 * 1024)
+                        if not block:
+                            break
+                        hsh.update(block)
+                        if progress:
+                            progress(p, len(block))
+                sha, source = hsh.hexdigest(), "computed"
+            sources.add(source)
+            rows.append(dict(self._stat(p), sha256=sha, source=source))
+        lines = sorted(f"{os.path.basename(r['path'])} {r['sha256']}" for r in rows)
+        digest = "sha256:" + hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+        store = self._load_store()
+        store[model] = {"digest": digest, "shards": rows, "source": "+".join(sorted(sources)),
+                        "config": cfg.get("_path"), "computed_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        STRATA_DIGEST_STORE.parent.mkdir(parents=True, exist_ok=True)
+        STRATA_DIGEST_STORE.write_text(json.dumps(store, indent=1, ensure_ascii=False), encoding="utf-8")
+        return self.describe(model)
+
+    # -- chat ---------------------------------------------------------------------------------
+    def request_body(self, model: str, messages: List[Dict[str, Any]], tools=None, think: bool = False,
+                     options=None, format=None, stream: bool = True) -> Dict[str, Any]:
+        if tools and format is not None:
+            raise ValueError("format and tools in one request: the tool call is suppressed (review 27 Sept, 7.5); "
+                             "the final JSON turn is its own generation")
+        body: Dict[str, Any] = {"model": model, "messages": to_openai_messages(messages), "stream": stream}
+        body.update(options_to_openai(options))
+        if not think:
+            body["reasoning_effort"] = "none"
+        if tools:
+            body["tools"] = tools
+        if format is not None:
+            body["response_format"] = {"type": "json_schema",
+                                       "json_schema": {"name": "answer", "strict": True, "schema": format}}
+        if stream:
+            body["stream_options"] = {"include_usage": True}
+        return body
+
+    def stream(self, model: str, messages: List[Dict[str, Any]], tools=None, think: bool = False, options=None,
+               format=None) -> Iterator[Dict[str, Any]]:
+        """
+        Yields {"content": str} | {"thinking": str} | {"tool_calls": [...]} | {"done": ChatResult}.
+        Both timeouts as the Ollama client's: the wall over the request, the crawl between chunks.
+        """
+        body = self.request_body(model, messages, tools, think, options, format, stream=True)
+        req = urllib.request.Request(f"{self.url}/v1/chat/completions", data=json.dumps(body).encode("utf-8"),
+                                     headers=self._headers())
+        t0 = time.perf_counter()
+        try:
+            resp = urllib.request.urlopen(req, timeout=self.request_timeout_s)
+        except urllib.error.HTTPError as exc:
+            detail = ""
+            try:
+                detail = exc.read().decode("utf-8", errors="replace")[:600]
+            except Exception:  # noqa: BLE001
+                pass
+            if exc.code == 502 and "structured_output_failed" in detail:
+                yield {"done": ChatResult(done_reason="structured_output_failed", wall_s=time.perf_counter() - t0,
+                                          ttft_s=time.perf_counter() - t0)}
+                return
+            if exc.code == 404:
+                raise AgentUnavailable(f"modello non trovato su Strata: {model} {detail}") from exc
+            raise AgentUnavailable(f"Strata HTTP {exc.code}: {detail}") from exc
+        except (urllib.error.URLError, ConnectionError, OSError) as exc:
+            raise AgentUnavailable(f"Strata non raggiungibile su {self.url}: {exc}") from exc
+        try:
+            yield from self._read_sse(resp, t0)
+        finally:
+            try:
+                resp.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _read_sse(self, resp, t0: float) -> Iterator[Dict[str, Any]]:
+        q: "queue.Queue" = queue.Queue()
+
+        def pump():
+            try:
+                for raw in resp:
+                    q.put(raw)
+                q.put(None)
+            except Exception as exc:  # noqa: BLE001
+                q.put(exc)
+
+        threading.Thread(target=pump, daemon=True).start()
+        r = ChatResult()
+        asm = _ToolCallAssembler()
+        content: List[str] = []
+        thinking: List[str] = []
+        finish: Optional[str] = None
+        usage: Dict[str, Any] = {}
+        timings: Dict[str, Any] = {}
+        while True:
+            remaining = self.request_timeout_s - (time.perf_counter() - t0)
+            if remaining <= 0:
+                raise AgentTimeout(f"richiesta oltre {self.request_timeout_s}s")
+            try:
+                item = q.get(timeout=min(self.crawl_timeout_s, remaining))
+            except queue.Empty:
+                raise AgentTimeout(f"nessun token per {self.crawl_timeout_s}s (runner in stallo)")
+            if item is None:
+                break
+            if isinstance(item, Exception):
+                raise AgentTimeout(f"stream interrotto: {item}")
+            line = item.decode("utf-8", errors="replace").strip() if isinstance(item, bytes) else str(item).strip()
+            if not line or line.startswith(":"):            # keep-alive comments while the prompt is read
+                continue
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if data == "[DONE]":
+                break
+            try:
+                chunk = json.loads(data)
+            except json.JSONDecodeError:
+                continue
+            err = chunk.get("error")
+            if err:
+                code = str(err.get("code") or err.get("type") or "")
+                if code == "structured_output_failed":
+                    r.done_reason = "structured_output_failed"
+                    finish = finish or "structured_output_failed"
+                    continue
+                raise AgentUnavailable(f"Strata: {code or 'errore'}: {err.get('message') or ''}"[:400])
+            if chunk.get("usage"):
+                usage = chunk["usage"]
+            if chunk.get("timings"):
+                timings = chunk["timings"]
+            for ch in chunk.get("choices") or []:
+                delta = ch.get("delta") or {}
+                c = delta.get("content") or ""
+                th = delta.get("reasoning_content") or delta.get("reasoning") or ""
+                tc = delta.get("tool_calls") or []
+                if (c or tc) and r.ttft_s is None:
+                    r.ttft_s = time.perf_counter() - t0
+                if c:
+                    content.append(c)
+                    yield {"content": c}
+                if th:
+                    thinking.append(th)
+                    yield {"thinking": th}
+                if tc:
+                    asm.add(tc)
+                if ch.get("finish_reason"):
+                    finish = ch["finish_reason"]
+        r.content, r.thinking = "".join(content), "".join(thinking)
+        r.tool_calls = asm.result()
+        if r.tool_calls:
+            yield {"tool_calls": r.tool_calls}
+        r.wall_s = time.perf_counter() - t0
+        if r.ttft_s is None:
+            r.ttft_s = r.wall_s
+        if r.done_reason is None:
+            r.done_reason = _FINISH_TO_DONE.get(str(finish), finish)
+        r.prompt_eval_count = int(timings.get("prompt_n") or usage.get("prompt_tokens") or 0)
+        r.prompt_eval_s = float(timings.get("prompt_ms") or 0) / 1000.0
+        r.eval_count = int(timings.get("predicted_n") or usage.get("completion_tokens") or 0)
+        r.eval_s = float(timings.get("predicted_ms") or 0) / 1000.0
+        yield {"done": r}
+
+    def chat(self, model: str, messages: List[Dict[str, Any]], tools: Optional[List[Dict[str, Any]]] = None,
+             think: bool = False, options: Optional[Dict[str, Any]] = None, keep_alive: str = "15m",
+             format: Optional[Dict[str, Any]] = None) -> ChatResult:
+        result: Optional[ChatResult] = None
+        for ev in self.stream(model, messages, tools=tools, think=think, options=options, format=format):
+            if "done" in ev:
+                result = ev["done"]
+        if result is None:                                 # the stream ended without a terminal chunk
+            raise AgentTimeout("stream chiuso senza chunk finale")
+        return result
+
+
+RUNTIMES = ("ollama", "strata")
+
+
+def make_provider(policy: Any) -> Provider:
+    """
+    The provider a policy asks for: `policy.runtime` ("ollama", the default, or "strata") and
+    `policy.runtime_url` (None = the runtime's environment variable, else its localhost default).
+    An unknown runtime is refused, never defaulted.
+    """
+    runtime = str(getattr(policy, "runtime", None) or "ollama")
+    url = getattr(policy, "runtime_url", None)
+    kw = dict(request_timeout_s=policy.request_timeout_s, crawl_timeout_s=policy.crawl_timeout_s)
+    if runtime == "ollama":
+        return OllamaChatClient(url=url, **kw)
+    if runtime == "strata":
+        return StrataProvider(url=url, **kw)
+    raise AgentUnavailable(f"runtime sconosciuto: {runtime!r} (ammessi: {RUNTIMES})")

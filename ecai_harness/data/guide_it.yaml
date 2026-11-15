@@ -1,0 +1,82 @@
+# guide_it.yaml - the curated sections of the operator's guide that Giulia may answer from.
+#
+# CONTRACT.md section 10: she answers only from these sections, by id; with no section for a
+# question, she says so. There is one section per module, and she names the optional ones as
+# options (the product owner, 28 Sept 2026).
+#
+# DRAFT, to be read by the product owner. Every text below is taken from the five model answers he wrote for
+# Giulia on 28 Sept 2026 (eval/real_questions_20260928.json), cut into sections. Nothing here
+# describes a screen by number: section names of the v3 screens come later, by id (F6).
+#
+#   module       the module the section presents
+#   optional     true = presented AS AN OPTION, whether or not the tenant has it
+#   capability   the entry of the capability registry that says whether the tenant has it
+#   status       "in preparazione" = not built yet: presented as being prepared, not as working
+version: 1
+
+sections:
+  app.scopo:
+    title: "A che cosa serve l'applicazione"
+    text: >
+      L'applicazione è studiata per calcolare il margine di contribuzione per segmento, il margine
+      industriale lordo e il risultato operativo, oltre all'EBITDA. Utilizza i dati estratti dal
+      gestionale per analizzare la gestione economica dell'azienda.
+
+  app.uso:
+    title: "Come si usa l'applicazione"
+    text: >
+      Nell'apposita sezione si inseriscono i dati delle fatture emesse e ricevute del mese, i ricavi
+      per segmento e i costi diretti estratti dal gestionale. Il sistema propone delle scelte
+      all'operatore, che può modificarle o confermarle. Nella fase di analisi si estraggono poi le
+      informazioni economiche sui singoli segmenti e sull'andamento complessivo dell'azienda.
+
+  app.commercialista:
+    title: "In che cosa differisce da quanto fornisce il commercialista"
+    text: >
+      L'applicazione si concentra sull'andamento della gestione operativa per linea di business:
+      identifica i principali margini per linea e ne segue l'evoluzione nel tempo. È un complemento
+      dell'analisi a consuntivo di tipo finanziario già fornita dal reparto Finanza, dal
+      commercialista o dal consulente di fiducia. Sono informazioni diverse, utili per capire quale
+      segmento sostiene la redditività aziendale e quale linea non sta creando valore.
+
+  modulo.base:
+    title: "Il modulo base: margini e risultato operativo"
+    module: "Base"
+    optional: false
+    text: >
+      Il modulo base calcola il margine di contribuzione per segmento, il margine industriale
+      lordo, il risultato operativo (EBIT) e l'EBITDA, mese per mese e da inizio anno.
+
+  modulo.budget:
+    title: "Il modulo Budget (opzionale)"
+    module: "Budget"
+    optional: true
+    capability: budget
+    text: >
+      Come opzione, il modulo Budget permette di inserire un piano previsionale per l'anno
+      successivo e di seguirlo, confrontando l'andamento effettivo della gestione con le stime e
+      identificando le cause degli scostamenti.
+
+  modulo.serie_storiche:
+    title: "Il modulo Serie Storiche (opzionale, in preparazione)"
+    module: "Serie Storiche"
+    optional: true
+    capability: forecast
+    status: "in preparazione"
+    text: >
+      Come opzione in preparazione, il modulo Serie Storiche userà un modello di intelligenza
+      artificiale specializzato per stimare l'andamento futuro delle principali variabili
+      economiche dell'azienda, a partire da quanto registrato negli anni passati e quando i dati
+      disponibili sono sufficienti.
+
+  colleghi.nicola:
+    title: "Nicola: l'inserimento dei dati"
+    text: >
+      Nicola è l'assistente specializzato nell'inserimento dei dati: aiuta a completare la
+      procedura di chiusura del mese e la classificazione delle fatture.
+
+  colleghi.lorenzo:
+    title: "Lorenzo: l'analisi dei risultati"
+    text: >
+      Lorenzo è l'analista: aiuta a estrarre i dati e a leggere margini e redditività, per segmento
+      e per l'azienda nel suo insieme.

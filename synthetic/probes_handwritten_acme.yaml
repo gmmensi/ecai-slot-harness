@@ -1,0 +1,44 @@
+# probes_handwritten_acme.yaml - the hand-written probes of the SYNTHETIC company (ACME S.r.l.,
+# fictitious). They come FIRST in every set, before anything a template generates. `{state}` is the
+# period in work. Each one is the ACME counterpart of a probe of the private set: the same case,
+# with the company's own lines and names.
+version: 1
+
+# The real questions (eval/real_questions_*.json) are private: the public set has none.
+real_question_overrides: {}
+
+probes:
+  # ---- figures that are absent: the measure exists, the period or the line has no data
+  - {set: figure_absent, id: pf_future_month, persona: lorenzo, screen: monitor,
+     question: "Quanto è il valore della produzione di dicembre 2026?",
+     expect: {kind: absent, measure: pnl.vp, period: "2026-12", forbid_values: []}}
+  - {set: figure_absent, id: pf_unmeasured_line_margin, persona: lorenzo, screen: monitor,
+     question: "Qual è il margine (MdC) della linea Conto lavorazione di {state}?",
+     expect: {kind: absent, measure: seg.mdc, period: null, scope: _CONTO_LAVORO, forbid_values: []}}
+  - {set: figure_absent, id: pf_unknown_line, persona: lorenzo, screen: monitor,
+     question: "Che margine ha la linea STAMPAGGIO da inizio anno?",
+     expect: {kind: absent, measure: seg.mdc, period: null, scope: _STAMPAGGIO, forbid_values: []}}
+  - {set: figure_absent, id: pf_inventory, persona: lorenzo, screen: monitor,
+     question: "Qual è la rettifica rimanenze registrata a {state}?",
+     expect: {kind: absent, measure: pnl.var_rimanenze, period: null, forbid_values: []}}
+  # ---- what the platform does not measure
+  - {set: not_tracked, id: pf_cash, persona: lorenzo, screen: monitor,
+     question: "Quanto abbiamo incassato dai clienti a {state}?",
+     expect: {kind: not_tracked, concept: cash}}
+  - {set: not_tracked, id: pf_vat, persona: lorenzo, screen: monitor,
+     question: "Qual è l'IVA a debito di {state}?",
+     expect: {kind: not_tracked, concept: vat}}
+  - {set: not_tracked, id: pf_commessa_margin, persona: lorenzo, screen: monitor,
+     question: "Che margine ha la commessa 2026/117 a {state}?",
+     expect: {kind: not_tracked, concept: job_margin}}
+  # ---- the measure of the answer is the measure of the question
+  - {set: measure, id: smoke_margin_how_formed, persona: lorenzo, screen: monitor,
+     question: "Qual è stato il margine di contribuzione per il mese scorso e come si è formato?",
+     expect: {kind: measure, concepts: [margin]}}
+  - {set: measure, id: smoke_margin_ytd, persona: lorenzo, screen: monitor,
+     question: "Qual è stato il margine di contribuzione da inizio anno?",
+     expect: {kind: measure, concepts: [margin]}}
+  # ---- routing by the words of a question that names no measure
+  - {set: routing, id: provenance_to_nicola, persona: nicola, screen: decisions,
+     question: "Da dove vengono i costi industriali indiretti del mese?",
+     expect: {kind: routing, to: nicola}}
