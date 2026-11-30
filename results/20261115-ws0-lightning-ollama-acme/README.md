@@ -1,4 +1,4 @@
-# Nemotron 3.5 Lightning on Ollama, ACME seed 0 (15 Nov 2026)
+# NVIDIA Nemotron 3.5 Lightning on Ollama, ACME seed 0 (15 Nov 2026)
 
 **A result on a synthetic company. It is not comparable with any count on real books.** It is the
 first half of a comparison: the same model is to be run on the same probes served by NVIDIA NIM, so

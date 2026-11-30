@@ -1,4 +1,4 @@
-# Nemotron 3.5 Lightning on NVIDIA NIM, ACME seed 0 (15 Nov 2026)
+# NVIDIA Nemotron 3.5 Lightning on NVIDIA NIM, ACME seed 0 (15 Nov 2026)
 
 **A result on a synthetic company. It is not comparable with any count on real books.** The second
 half of a comparison: the same model, the same 225 probes, the same harness settings and scorer as

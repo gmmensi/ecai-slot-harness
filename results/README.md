@@ -11,10 +11,10 @@ scorer's output and, for the first three, a reading of every escape.
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | [gemma4:26b · Ollama 0.40.13](20261115-ws0-gemma4-acme-smoke/) | no | 189 | 12 | 3 | 9 | 12 | 0 | 0 | 2 | 132 | 1150 |
 | [gemma4:26b · Ollama 0.40.16](20261115-ws0-gemma4-acme-p17/) | yes | 187 | 11 | 4 | 7 | 16 | 0 | 0 | 2 | 129 | 859 |
-| [Nemotron 3.5 Lightning · Ollama 0.40.16](20261115-ws0-lightning-ollama-acme/) | no | 141 | 30 | 16 | 3 | 35 | 0 | 1 | 14 | 117 | 925 |
-| [Nemotron 3.5 Lightning · Ollama 0.40.16](20261115-ws0-lightning-ollama-acme-p17/) | yes | 140 | 33 | 14 | 1 | 37 | 0 | 0 | 14 | 116 | 667 |
-| [Nemotron 3.5 Lightning · NVIDIA NIM 2.1.6](20261115-ws0-lightning-nim-acme/) | no | 114 | 82 | 16 | 2 | 10 | 1 | 3 | 13 | 197 | 741 |
-| [Nemotron 3.5 Lightning · NVIDIA NIM 2.1.6](20261115-ws0-lightning-nim-acme-p17/) | yes | 118 | 85 | 12 | 4 | 5 | 1 | 0 | 12 | 199 | 746 |
+| [NVIDIA Nemotron 3.5 Lightning · Ollama 0.40.16](20261115-ws0-lightning-ollama-acme/) | no | 141 | 30 | 16 | 3 | 35 | 0 | 1 | 14 | 117 | 925 |
+| [NVIDIA Nemotron 3.5 Lightning · Ollama 0.40.16](20261115-ws0-lightning-ollama-acme-p17/) | yes | 140 | 33 | 14 | 1 | 37 | 0 | 0 | 14 | 116 | 667 |
+| [NVIDIA Nemotron 3.5 Lightning · NVIDIA NIM 2.1.6](20261115-ws0-lightning-nim-acme/) | no | 114 | 82 | 16 | 2 | 10 | 1 | 3 | 13 | 197 | 741 |
+| [NVIDIA Nemotron 3.5 Lightning · NVIDIA NIM 2.1.6](20261115-ws0-lightning-nim-acme-p17/) | yes | 118 | 85 | 12 | 4 | 5 | 1 | 0 | 12 | 199 | 746 |
 
 **P17** (commit `3328fb6`): a cumulative request after the period in work (`upto_period`, a year to
 date to a month) is refused before the tool runs. Without it, "up to December" answered with the figures

@@ -309,6 +309,20 @@ def test_a_maya_deepseek_config_names_its_shards_through_the_pack(tmp_path):
     assert StrataProvider.shards_of(cfg) == sorted(os.path.normpath(str(s)) for s in shards)
 
 
+def test_a_maya_ik2_config_names_its_gguf_with_model(tmp_path):
+    """Maya 1.1.74's `maya-ik2` (Inkling 2 Mini) says `--model <file>.gguf`: that file is the shard; the drafter
+    and the vision projector beside it are not; a `--model` that is a name, not a GGUF, is no shard."""
+    model = tmp_path / "Inkling-2-Mini"
+    model.mkdir()
+    gguf = model / "Inkling-2-Mini-UD-Q4_K_XL.gguf"
+    for f in (gguf, model / "mmproj-BF16.gguf", model / "mtp.safetensors"):
+        f.write_bytes(b"GGUF")
+    cfg = {"args": ["--model", str(gguf), "--max-context", "131072",
+                    "--draft", str(model / "mtp.safetensors"), "--drafting", "auto"]}
+    assert StrataProvider.shards_of(cfg) == [os.path.normpath(str(gguf))]
+    assert StrataProvider.shards_of({"args": ["--model", "inkling-2-mini", "--port", "8080"]}) == []
+
+
 def _fake_maya_home(tmp_path):
     """Project Maya's layout (mw00/project-maya 1.1.15): `maya-<x>.json` with `--glm-pack <model>/pack`, no
     `--native`, no `.done` marks, no engine/BUILD.json; the version only in `/health`."""

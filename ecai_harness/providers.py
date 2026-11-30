@@ -514,9 +514,13 @@ class StrataProvider:
     def shards_of(config: Dict[str, Any]) -> List[str]:
         """Every GGUF shard the config's `--native` / `--ple-gguf` files belong to (the split's siblings included).
         A Maya config names no shard: its `--glm-pack DIR` is the pack the installer builds INSIDE the model
-        folder, so the shards are that folder's GGUF files (the pack's own folder holds none)."""
+        folder, so the shards are that folder's GGUF files (the pack's own folder holds none).
+        Maya's `maya-ik2` engine (Inkling 2 Mini, Maya 1.1.74) names the GGUF itself with `--model FILE.gguf`;
+        a `--model` that is not a GGUF path is not a shard. The drafter (`--draft`) and the vision
+        projector are not the model's weights and are left out."""
         args = list(config.get("args") or [])
-        paths = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ("--native", "--ple-gguf")]
+        paths = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ("--native", "--ple-gguf")
+                 or (a == "--model" and args[i + 1].lower().endswith(".gguf"))]
         out: List[str] = []
         for i, a in enumerate(args[:-1]):
             if a in ("--glm-pack", "--pack"):              # (--pack: Maya's DeepSeek config, the same layout)
@@ -834,7 +838,7 @@ class NimProvider(StrataProvider):
       key       read from NGC_API_KEY (else NVIDIA_API_KEY) and sent ONLY over https: a local
                 container on http never receives it, and the key is never written anywhere
       thinking  off through the chat template (`chat_template_kwargs.enable_thinking`), the
-                Nemotron convention; NOT verified on a live NIM yet: the first run says
+                NVIDIA Nemotron convention; NOT verified on a live NIM yet: the first run says
     """
     NAME = "NIM"
 
