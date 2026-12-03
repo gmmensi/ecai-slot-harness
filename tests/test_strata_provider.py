@@ -384,7 +384,7 @@ def test_a_policy_entry_names_its_runtime_and_the_factory_builds_it():
     cfg = {"ai_models": {"agent": {"policies": {
         "qwen3.8-flash-next-iq3_s": {"runtime": "strata", "url": "http://127.0.0.1:8081", "think": False},
         "qwen3.8:27b": {"think": False},
-        "bad": {"runtime": "vllm"}}}}}
+        "bad": {"runtime": "sglang"}}}}}
     s = _policy.ModelPolicy.for_lane("interactive", cfg, model="qwen3.8-flash-next-iq3_s")
     assert s.runtime == "strata" and s.runtime_url == "http://127.0.0.1:8081"
     o = _policy.ModelPolicy.for_lane("interactive", cfg, model="qwen3.8:27b")
@@ -395,7 +395,7 @@ def test_a_policy_entry_names_its_runtime_and_the_factory_builds_it():
     assert isinstance(sp, StrataProvider) and sp.url == "http://127.0.0.1:8081" and isinstance(sp, Provider)
     assert isinstance(op, OllamaChatClient) and op.request_timeout_s == s.request_timeout_s
     with pytest.raises(AgentUnavailable, match="runtime sconosciuto"):
-        make_provider(type("P", (), {"runtime": "vllm", "runtime_url": None,
+        make_provider(type("P", (), {"runtime": "sglang", "runtime_url": None,
                                       "request_timeout_s": 1, "crawl_timeout_s": 1})())
 
 

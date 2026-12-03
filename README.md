@@ -46,6 +46,12 @@ python -m ecai_harness.cli ask "Qual è stato il margine di luglio?" --period 20
 The model can also be served by **NVIDIA NIM** (`runtime: nim` in `harness.yaml`): a container on
 your own GPU, or the hosted catalogue with a key in `NGC_API_KEY`, sent only over https.
 
+Or by **vLLM** (`runtime: vllm`, default `http://127.0.0.1:8000`, or `ECAI_VLLM_URL`): `vllm serve`
+with the model from the Hugging Face cache. The run is identified by the weight files' SHA-256, read
+from the cache's blob names (a Linux cache) or computed once (`VllmProvider.fingerprint`) for files
+that are plain copies; the harness must run where it can read the server's weights. Tool calls need
+the server started with `--enable-auto-tool-choice --tool-call-parser <the model's parser>`.
+
 The questions and answers are in **Italian**: the harness was built for Italian operators, and the
 lexicon, the guide and the probe templates are Italian data (`ecai_harness/data/`). Code, comments
 and documents are in English. The model and its settings come from `harness.yaml`.

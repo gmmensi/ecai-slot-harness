@@ -26,7 +26,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Protocol, runtime_checkable
+from typing import Any, Dict, Iterator, List, Optional, Protocol, Tuple, runtime_checkable
 
 
 @runtime_checkable
@@ -459,6 +459,17 @@ class StrataProvider:
         except Exception:  # noqa: BLE001
             return None
 
+    def _get_status(self, path: str, timeout: float) -> Optional[int]:
+        """The HTTP status of a GET, for endpoints that answer with an empty body. None: no answer."""
+        try:
+            req = urllib.request.Request(f"{self.url}{path}", headers=self._headers())
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return int(r.status)
+        except urllib.error.HTTPError as exc:
+            return int(exc.code)
+        except Exception:  # noqa: BLE001
+            return None
+
     # -- reachability -------------------------------------------------------------------------
     def health(self, timeout: float = 3.0) -> Optional[Dict[str, Any]]:
         """`/health`: status, model, loaded, max_context. None when the server does not answer 200."""
@@ -857,16 +868,6 @@ class NimProvider(StrataProvider):
     def hosted(self) -> bool:
         return self.url.lower().startswith(NIM_HOSTED_URL)
 
-    def _get_status(self, path: str, timeout: float) -> Optional[int]:
-        try:
-            req = urllib.request.Request(f"{self.url}{path}", headers=self._headers())
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                return int(r.status)
-        except urllib.error.HTTPError as exc:
-            return int(exc.code)
-        except Exception:  # noqa: BLE001
-            return None
-
     def health(self, timeout: float = 3.0) -> Optional[Dict[str, Any]]:
         if not self.hosted:
             return {"status": "ready"} if self._get_status("/v1/health/ready", timeout) == 200 else None
@@ -918,12 +919,208 @@ class NimProvider(StrataProvider):
         return body
 
 
-RUNTIMES = ("ollama", "strata", "nim")
+# ---------------------------------------------------------------------------------------------
+# vLLM (CINECA Open Hackathon, Dec 2026): `vllm serve` on Leonardo, one model per server
+# ---------------------------------------------------------------------------------------------
+VLLM_URL_ENV = "ECAI_VLLM_URL"
+VLLM_DEFAULT_URL = "http://127.0.0.1:8000"
+VLLM_DIGEST_STORE = Path(__file__).resolve().parent / "data" / "vllm_digests.json"
+_WEIGHT_SUFFIXES = (".safetensors", ".bin", ".pt", ".gguf")
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _resolve_link(p: Path) -> Path:
+    """Where a cache entry really lives (a seam for the tests: this machine may not make symlinks)."""
+    return Path(os.path.realpath(p))
+
+
+def _hf_hub_dirs() -> List[Path]:
+    """The Hugging Face cache folders, in the order huggingface_hub itself reads them."""
+    out = []
+    if os.environ.get("HF_HUB_CACHE"):
+        out.append(Path(os.environ["HF_HUB_CACHE"]))
+    if os.environ.get("HF_HOME"):
+        out.append(Path(os.environ["HF_HOME"]) / "hub")
+    out.append(Path.home() / ".cache" / "huggingface" / "hub")
+    return out
+
+
+def hf_snapshot(root: str) -> Optional[Tuple[Path, Optional[str], Optional[str]]]:
+    """
+    The folder vLLM loaded the weights from: (snapshot folder, repo id, commit). `root` is what vLLM's
+    `/v1/models` reports: a repo id ("org/name"), read from the cache's `refs/main`, or a local path
+    (a cache snapshot, whose commit is its folder name, or any folder). None when it is not found here:
+    the harness must run where the server's weights are (the same node on Leonardo).
+    """
+    if not root:
+        return None
+    p = Path(root)
+    if p.is_dir():
+        if p.parent.name == "snapshots" and p.parent.parent.name.startswith("models--"):
+            repo = p.parent.parent.name[len("models--"):].replace("--", "/")
+            return p, repo, p.name
+        return p, None, None
+    if "/" not in root:
+        return None
+    folder = "models--" + root.replace("/", "--")
+    for hub in _hf_hub_dirs():
+        ref = hub / folder / "refs" / "main"
+        if ref.is_file():
+            commit = ref.read_text(encoding="utf-8").strip()
+            snap = hub / folder / "snapshots" / commit
+            if snap.is_dir():
+                return snap, root, commit
+    return None
+
+
+class VllmProvider(NimProvider):
+    """
+    `vllm serve` behind the Provider interface: OpenAI Chat Completions, so the streaming, the tool-call
+    assembly and the timeouts are Strata's, and thinking goes through the chat template as on NIM (vLLM
+    passes `chat_template_kwargs` to the template). What differs from NIM:
+
+      health    GET /health, 200 with an EMPTY body once the engine is up
+      version   GET /version -> {"version": "0.32.0"}
+      identity  vLLM names no digest. `/v1/models` gives the model's `root` (repo id or path) and
+                `max_model_len`; the weights are found in the Hugging Face cache and identified by
+                their blobs. In a Linux cache a weight file is a link to `blobs/<sha256>`, so the hash
+                is READ, not computed; a file that is a plain copy needs `fingerprint()` once (SHA-256
+                of the file, stored by path, size and mtime). The run's digest is the SHA-256 of the
+                sorted "<file> <sha256>" lines of the weight files, said in `digest_source` with the
+                commit. A weight file with neither leaves the digest None, so a strict run refuses.
+      key       none: a local server. A server started with `--api-key` answers 401, said as such.
+
+    Tool calls need the server started with `--enable-auto-tool-choice --tool-call-parser <parser>`
+    (per model); without them vLLM refuses a request that carries tools, and the error says so.
+    """
+    NAME = "vLLM"
+
+    def __init__(self, url: Optional[str] = None, request_timeout_s: int = 240, crawl_timeout_s: int = 60):
+        if url is None:
+            url = os.environ.get(VLLM_URL_ENV) or VLLM_DEFAULT_URL
+        StrataProvider.__init__(self, url=url, request_timeout_s=request_timeout_s,
+                                crawl_timeout_s=crawl_timeout_s, home=os.devnull, api_key=None)
+        self.api_key = None
+
+    @property
+    def hosted(self) -> bool:
+        return False
+
+    def health(self, timeout: float = 3.0) -> Optional[Dict[str, Any]]:
+        return {"status": "ready"} if self._get_status("/health", timeout) == 200 else None
+
+    def version(self, timeout: float = 3.0) -> Optional[str]:
+        d = self._get_json("/version", timeout) or {}
+        return str(d["version"]) if d.get("version") else None
+
+    def _entry(self, model: str, timeout: float) -> Optional[Dict[str, Any]]:
+        listing = self._get_json("/v1/models", min(timeout, 5.0)) or {}
+        return next((m for m in listing.get("data") or [] if m.get("id") == model), None)
+
+    @staticmethod
+    def _weights(snap: Path) -> List[Path]:
+        return sorted(f for f in snap.rglob("*") if f.name.lower().endswith(_WEIGHT_SUFFIXES))
+
+    @staticmethod
+    def _load_store() -> Dict[str, Any]:
+        try:
+            return json.loads(VLLM_DIGEST_STORE.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def _file_sha(self, f: Path, store: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
+        """(sha256, source) of one weight file: its blob's name in the cache, else the stored hash."""
+        target = _resolve_link(f)
+        if target.parent.name == "blobs" and _HEX64.match(target.name):
+            return target.name, "hf-blob"
+        rec = store.get(str(f))
+        if rec and rec.get("size") == f.stat().st_size and rec.get("mtime") == int(f.stat().st_mtime):
+            return rec.get("sha256"), "computed"
+        return None, None
+
+    def describe(self, model: str, timeout: float = 10.0) -> Dict[str, Any]:
+        out: Dict[str, Any] = {"model": model, "digest": None, "family": None, "parameter_size": None,
+                               "quantization": None, "architecture": None, "parameter_count": None,
+                               "expert_count": None, "expert_used_count": None, "capabilities": None,
+                               "runtime": "vllm", "engine_version": self.version(timeout=min(timeout, 3.0)),
+                               "max_context": None, "digest_source": None, "root": None,
+                               "hf_repo": None, "hf_revision": None, "weights": []}
+        entry = self._entry(model, timeout)
+        if entry is None:
+            return out
+        out["max_context"] = entry.get("max_model_len")
+        out["root"] = entry.get("root") or model
+        found = hf_snapshot(out["root"])
+        if found is None:
+            out["digest_source"] = f"weights not found from here (root {out['root']!r})"
+            return out
+        snap, out["hf_repo"], out["hf_revision"] = found
+        out["family"] = out["hf_repo"]
+        try:
+            cfg = json.loads((snap / "config.json").read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            cfg = {}
+        archs = cfg.get("architectures") or []
+        out["architecture"] = archs[0] if archs else cfg.get("model_type")
+        q = cfg.get("quantization_config") or {}
+        out["quantization"] = q.get("quant_method") or cfg.get("torch_dtype") or cfg.get("dtype")
+        weights = self._weights(snap)
+        if not weights:
+            out["digest_source"] = f"no weight files in {snap}"
+            return out
+        store = self._load_store()
+        rows, sources, missing = [], set(), []
+        for f in weights:
+            sha, source = self._file_sha(f, store)
+            if sha is None:
+                missing.append(f.name)
+                continue
+            sources.add(source)
+            rows.append({"file": f.relative_to(snap).as_posix(), "size": f.stat().st_size, "sha256": sha})
+        out["weights"] = rows
+        out["parameter_size"] = f"{sum(f.stat().st_size for f in weights) / 1e9:.1f} GB"
+        out["capabilities"] = ["completion", "tools"]
+        if missing:
+            out["digest_source"] = f"no hash for {len(missing)} weight file(s) (run fingerprint): {missing[:3]}"
+            return out
+        lines = sorted(f"{r['file']} {r['sha256']}" for r in rows)
+        out["digest"] = "sha256:" + hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+        out["digest_source"] = "+".join(sorted(sources)) + (f" @{out['hf_revision']}" if out["hf_revision"] else "")
+        return out
+
+    def fingerprint(self, model: str, progress=None) -> Dict[str, Any]:
+        """Hash the weight files that are plain copies (minutes for tens of GB, once); then `describe`."""
+        entry = self._entry(model, 10.0)
+        if entry is None:
+            raise AgentUnavailable(f"il server vLLM non serve {model!r}")
+        found = hf_snapshot(entry.get("root") or model)
+        if found is None:
+            raise AgentUnavailable(f"pesi di {model!r} non trovati da qui (root {entry.get('root')!r})")
+        store = self._load_store()
+        for f in self._weights(found[0]):
+            if self._file_sha(f, store)[0] is not None:
+                continue
+            hsh = hashlib.sha256()
+            with open(f, "rb") as fh:
+                while True:
+                    block = fh.read(64 * 1024 * 1024)
+                    if not block:
+                        break
+                    hsh.update(block)
+                    if progress:
+                        progress(str(f), len(block))
+            store[str(f)] = {"sha256": hsh.hexdigest(), "size": f.stat().st_size, "mtime": int(f.stat().st_mtime)}
+        VLLM_DIGEST_STORE.parent.mkdir(parents=True, exist_ok=True)
+        VLLM_DIGEST_STORE.write_text(json.dumps(store, indent=1, ensure_ascii=False), encoding="utf-8")
+        return self.describe(model)
+
+
+RUNTIMES = ("ollama", "strata", "nim", "vllm")
 
 
 def make_provider(policy: Any) -> Provider:
     """
-    The provider a policy asks for: `policy.runtime` ("ollama", the default, "strata" or "nim") and
+    The provider a policy asks for: `policy.runtime` ("ollama", the default, "strata", "nim" or "vllm") and
     `policy.runtime_url` (None = the runtime's environment variable, else its localhost default).
     An unknown runtime is refused, never defaulted.
     """
@@ -936,4 +1133,6 @@ def make_provider(policy: Any) -> Provider:
         return StrataProvider(url=url, **kw)
     if runtime == "nim":
         return NimProvider(url=url, **kw)
+    if runtime == "vllm":
+        return VllmProvider(url=url, **kw)
     raise AgentUnavailable(f"runtime sconosciuto: {runtime!r} (ammessi: {RUNTIMES})")
