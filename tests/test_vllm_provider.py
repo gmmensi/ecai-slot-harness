@@ -6,8 +6,9 @@ endpoints, what identifies the model in a run's provenance (the weight files' SH
 cache's blob names or computed once by `fingerprint`), the refusal when the weights cannot be
 identified, thinking through the chat template, and the policy entry that selects the runtime.
 
-The cache's links are simulated through `providers._resolve_link`: on Linux (Leonardo) a cached
-weight file is a symlink to `blobs/<sha256>`; this test must also run where symlinks cannot be made.
+The cache's links are simulated through `providers._read_link` (one hop): on Linux (Leonardo) a cached
+weight file is a symlink to the repository's `blobs/<sha256>`, which huggingface_hub 2.x makes a link
+again into a shared store under another key; this test must also run where symlinks cannot be made.
 """
 import hashlib
 import io
@@ -74,16 +75,25 @@ def cache(tmp_path, monkeypatch):
     (snap / "model-00001-of-00002.safetensors").write_bytes(b"shard one")
     (snap / "model-00002-of-00002.safetensors").write_bytes(b"shard two")
     links = {"model-00001-of-00002.safetensors": SHA_A, "model-00002-of-00002.safetensors": SHA_B}
+    shared = {}                       # repo blob sha -> its key in the shared store (huggingface_hub 2.x)
+    direct = {}                       # snapshot file -> shared-store key, with no repo blob in between
 
-    def fake_resolve(p):
+    def fake_read_link(p):
+        """One hop: snapshot file -> repo blobs/<sha> -> (2.x) hub/blobs/<2 hex>/<key>."""
         p = Path(p)
-        return repo / "blobs" / links[p.name] if p.name in links else p
+        if p.parent == snap and p.name in direct:
+            return hub / "blobs" / direct[p.name][:2] / direct[p.name]
+        if p.parent == snap and p.name in links:
+            return repo / "blobs" / links[p.name]
+        if p.parent == repo / "blobs" and p.name in shared:
+            return hub / "blobs" / shared[p.name][:2] / shared[p.name]
+        return None
 
-    monkeypatch.setattr(providers, "_resolve_link", fake_resolve)
+    monkeypatch.setattr(providers, "_read_link", fake_read_link)
     monkeypatch.setenv("HF_HOME", str(tmp_path / "hf_home"))
     monkeypatch.delenv("HF_HUB_CACHE", raising=False)
     monkeypatch.setattr(providers, "VLLM_DIGEST_STORE", tmp_path / "vllm_digests.json")
-    return {"hub": hub, "repo": repo, "snap": snap, "links": links}
+    return {"hub": hub, "repo": repo, "snap": snap, "links": links, "shared": shared, "direct": direct}
 
 
 @pytest.fixture
@@ -165,6 +175,21 @@ def test_a_different_blob_is_a_different_model(vllm, cache):
     before = VllmProvider(url="http://vllm.test").describe(MODEL)["digest"]
     cache["links"]["model-00002-of-00002.safetensors"] = "c" * 64
     assert VllmProvider(url="http://vllm.test").describe(MODEL)["digest"] != before
+
+
+def test_the_two_level_cache_of_huggingface_hub_2_reads_the_repo_blob_not_the_shared_key(vllm, cache):
+    """Leonardo, 3 Dec 2026: repo blobs/<sha256> -> hub/blobs/bb/<other key>. Following the links to the
+    end found no hash and left the run unidentified; the repo blob's name IS the SHA-256."""
+    cache["shared"][SHA_A] = "bb" + "5" * 62
+    cache["shared"][SHA_B] = "cd" + "7" * 62
+    d = VllmProvider(url="http://vllm.test").describe(MODEL)
+    assert d["digest"] == _expected_digest(cache["links"]) and d["digest_source"] == f"hf-blob @{COMMIT}"
+
+
+def test_a_link_straight_into_the_shared_store_is_not_taken_for_a_sha256(vllm, cache):
+    cache["direct"]["model-00001-of-00002.safetensors"] = "ee" + "1" * 62
+    d = VllmProvider(url="http://vllm.test").describe(MODEL)
+    assert d["digest"] is None and "run fingerprint" in d["digest_source"]
 
 
 def test_a_root_given_as_the_snapshot_path_is_the_same_model(vllm, cache):

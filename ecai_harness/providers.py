@@ -929,9 +929,31 @@ _WEIGHT_SUFFIXES = (".safetensors", ".bin", ".pt", ".gguf")
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 
-def _resolve_link(p: Path) -> Path:
-    """Where a cache entry really lives (a seam for the tests: this machine may not make symlinks)."""
-    return Path(os.path.realpath(p))
+def _read_link(p: Path) -> Optional[Path]:
+    """The next hop of a symlink, or None if `p` is not one (a seam for the tests: Windows may not make
+    symlinks). ONE hop, never `realpath`: see `hf_blob_sha256`."""
+    if not os.path.islink(p):
+        return None
+    return Path(os.path.normpath(os.path.join(os.path.dirname(p), os.readlink(p))))
+
+
+def hf_blob_sha256(f: Path, max_hops: int = 8) -> Optional[str]:
+    """
+    The SHA-256 of a cached weight file, read from the cache's layout instead of computed. The snapshot's
+    file links to the repository's `blobs/<sha256>` (the LFS oid, the true SHA-256 of the content). Since
+    huggingface_hub 2.x that blob may ITSELF be a link into a shared store (`hub/blobs/<2 hex>/<key>`, a
+    different key: found on Leonardo, 3 Dec 2026), so the links are followed one hop at a time and the
+    first `models--*/blobs/<64 hex>` wins; following them to the end would land on the wrong name.
+    """
+    p = f
+    for _ in range(max_hops):
+        nxt = _read_link(p)
+        if nxt is None:
+            return None
+        if nxt.parent.name == "blobs" and nxt.parent.parent.name.startswith("models--") and _HEX64.match(nxt.name):
+            return nxt.name
+        p = nxt
+    return None
 
 
 def _hf_hub_dirs() -> List[Path]:
@@ -1030,9 +1052,9 @@ class VllmProvider(NimProvider):
 
     def _file_sha(self, f: Path, store: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
         """(sha256, source) of one weight file: its blob's name in the cache, else the stored hash."""
-        target = _resolve_link(f)
-        if target.parent.name == "blobs" and _HEX64.match(target.name):
-            return target.name, "hf-blob"
+        sha = hf_blob_sha256(f)
+        if sha:
+            return sha, "hf-blob"
         rec = store.get(str(f))
         if rec and rec.get("size") == f.stat().st_size and rec.get("mtime") == int(f.stat().st_mtime):
             return rec.get("sha256"), "computed"
