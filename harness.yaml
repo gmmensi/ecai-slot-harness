@@ -27,4 +27,13 @@ ai_models:
       # serving stack differs. The hosted catalogue works too: url "https://integrate.api.nvidia.com",
       # key from NGC_API_KEY (sent only over https).
       "nvidia/nemotron-3.5-lightning": {runtime: nim, url: "http://127.0.0.1:8000", needs_manifest: true, think: false, num_ctx: 16384, num_predict: 900}
+      # The models at full precision (BF16, as published on Hugging Face) served by vLLM 0.32.0 on CINECA's
+      # Leonardo (A100 64 GB), CINECA Open Hackathon, Dec 2026. Same settings as each model's quantised entry
+      # above, so a difference is precision, engine and hardware together (said with every result).
+      # num_ctx is a label here: the server's --max-model-len must equal it. Muse-Glimmer has no measured
+      # entry above: native tools, no manifest, until a run says otherwise.
+      "google/gemma-4-26B-A4B-it":    {runtime: vllm, url: "http://127.0.0.1:8000", needs_manifest: false, think: false, num_ctx: 16384, num_predict: 900}
+      "Qwen/Qwen3.8-27B":             {runtime: vllm, url: "http://127.0.0.1:8000", needs_manifest: false, think: false, num_ctx: 16384, num_predict: 900}
+      "meta-models/Muse-Glimmer-30B": {runtime: vllm, url: "http://127.0.0.1:8000", needs_manifest: false, think: false, num_ctx: 16384, num_predict: 900}
+      "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16": {runtime: vllm, url: "http://127.0.0.1:8000", needs_manifest: true, think: false, num_ctx: 16384, num_predict: 900}
     excluded_models: []

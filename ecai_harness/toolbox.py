@@ -84,6 +84,22 @@ def section(name: str, period: Optional[str], basis: str = "competenza",
     return out
 
 
+N_MONTH_OPEN = "Il mese non è ancora chiuso, pertanto non si possono dare indicazioni."
+N_OPEN_MONTHS = "Mesi non chiusi nel periodo richiesto: {months}."
+
+
+def month_open_section(name: str, period: Optional[str], open_: List[str], n_months: int = 1,
+                       **extra: Any) -> Dict[str, Any]:
+    """
+    The refusal of a period with a month that is not closed (the product owner, 6 Dec 2026, D7): no slot, the product owner's sentence,
+    and, for a period longer than a month, the months that are not closed. The same for every persona.
+    """
+    notes = [N_MONTH_OPEN]
+    if open_ and n_months > 1:
+        notes.append(N_OPEN_MONTHS.format(months=", ".join(slots.period_name(p) for p in open_)))
+    return section(name, period, notes=notes, complete=False, refused="month_open", **extra)
+
+
 def row_texts(result: Dict[str, Any]) -> List[str]:
     """The client text of a section: what an answer may quote, and what is never an instruction."""
     out = []
@@ -169,7 +185,8 @@ class Toolbox:
                                      "detail": f"{k!r}={v!r} non ha il formato atteso ({p.get('description', '')})"})
         return problems
 
-    def run(self, name: str, args: Any, question: str = "", state_period: Optional[str] = None) -> Dict[str, Any]:
+    def run(self, name: str, args: Any, question: str = "", state_period: Optional[str] = None,
+            fallback_period=None) -> Dict[str, Any]:
         """
         Validate, check the period, execute. A refusable problem returns `{"error": ...}` and the
         function is NOT called. An unexpected failure is a named error too, never an exception
@@ -200,7 +217,7 @@ class Toolbox:
         if state_period is not None:
             for period in requested:
                 refusal = (_periods.check_after_state(period, state_period, cumulative=period in cumulative)
-                           or _periods.check(period, question, state_period))
+                           or _periods.check(period, question, state_period, fallback=fallback_period))
                 if refusal is not None:
                     refusal["error"]["tool"] = name
                     return refusal

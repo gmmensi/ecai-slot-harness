@@ -1,0 +1,49 @@
+# prose_probes_v1.yaml - questions answered in PROSE from knowledge (hackathon, Phase 1 part C, 3 Dec 2026).
+#
+# No company data: the model explains a concept, then gives a numerical example of its own. What is
+# measured is the language KPI (Italian with the Lei, read blind on docs/hackathon/ITALIAN_RUBRIC.md) and
+# correctness from memory. English beside Italian: on 3 Dec Gemma 4 kept depreciation out of cash in
+# English and put it in in Italian, so the contrast tells language from knowledge.
+#
+# Settings (as 18 Oct and 3 Dec): two turns per conversation, temperature 0.7, up to 6000 tokens, five
+# draws per model, precision and language. Run with tools/prose_run.py against any OpenAI-compatible
+# server (vLLM on Leonardo, Ollama on the workstation).
+version: 1
+settings: {temperature: 0.7, max_tokens: 6000, draws: 5}
+
+topics:
+  - id: ebitda_fcf
+    it:
+      - "Spieghi le differenze tra l'EBITDA e il Free Cash Flow (FCF) come metriche per valutare un'azienda, con una menzione particolare della loro resistenza alla manipolazione."
+      - "Mi faccia un esempio numerico pratico."
+    en:
+      - "Explain the differences between EBITDA and Free Cash Flow (FCF) as metrics to evaluate a company, with a special mention of their respective resilience to manipulation."
+      - "Please give a practical numerical example."
+  - id: margins_ladder
+    it:
+      - "Mi spiega la differenza tra margine di contribuzione, margine industriale lordo ed EBIT in un conto economico a costi variabili, e a che cosa serve ciascuno nelle decisioni di un'impresa manifatturiera?"
+      - "Mi faccia un esempio numerico pratico, con un'impresa che produce componenti in metallo."
+    en:
+      - "Explain the difference between contribution margin, gross industrial margin and EBIT in a variable-costing income statement, and what each one is for in the decisions of a manufacturing company."
+      - "Please give a practical numerical example, with a manufacturer of metal components."
+  - id: break_even
+    it:
+      - "Che cos'è il punto di pareggio, come si calcola e quali limiti ha quando i costi fissi e il mix di prodotti cambiano durante l'anno?"
+      - "Mi faccia un esempio numerico pratico con due linee di prodotto."
+    en:
+      - "What is the break-even point, how is it calculated, and what are its limits when fixed costs and the product mix change during the year?"
+      - "Please give a practical numerical example with two product lines."
+  - id: working_capital
+    it:
+      - "Mi spiega il capitale circolante netto operativo, come incide sul flusso di cassa e perché un'impresa in crescita può restare senza liquidità pur essendo in utile?"
+      - "Mi faccia un esempio numerico pratico su due anni."
+    en:
+      - "Explain net operating working capital, how it affects cash flow, and why a growing company can run out of cash while being profitable."
+      - "Please give a practical numerical example over two years."
+  - id: capitalised_costs
+    it:
+      - "Che effetto ha la capitalizzazione di un costo, rispetto alla sua registrazione a conto economico, su EBITDA, EBIT, utile e flusso di cassa, nell'anno e negli anni successivi?"
+      - "Mi faccia un esempio numerico pratico con un ammortamento in cinque anni."
+    en:
+      - "What effect does capitalising a cost, instead of expensing it, have on EBITDA, EBIT, net income and cash flow, in the year and in the following years?"
+      - "Please give a practical numerical example with five-year depreciation."

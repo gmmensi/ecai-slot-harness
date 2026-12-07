@@ -169,5 +169,26 @@ def default() -> Lexicon:
     return _DEFAULT
 
 
+SALES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "lexicon_sales_it.yaml")
+_WITH: Dict[Tuple[str, ...], Lexicon] = {}
+
+
+def for_capabilities(capabilities=None) -> Lexicon:
+    """The base lexicon, with the overlay of each module the tenant has ("sales": lexicon_sales_it.yaml).
+    A concept of the overlay replaces the base concept of the same name; the others are added."""
+    caps = tuple(sorted(c for c in (capabilities or ()) if c == "sales"))
+    if not caps:
+        return default()
+    if caps not in _WITH:
+        with open(DEFAULT_PATH, encoding="utf-8") as fh:
+            data = yaml.safe_load(fh) or {}
+        with open(SALES_PATH, encoding="utf-8") as fh:
+            extra = yaml.safe_load(fh) or {}
+        data = dict(data)
+        data["concepts"] = dict(data.get("concepts") or {}, **(extra.get("concepts") or {}))
+        _WITH[caps] = Lexicon(data)
+    return _WITH[caps]
+
+
 def read(question: str) -> Reading:
     return default().read(question)

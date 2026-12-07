@@ -63,10 +63,11 @@ def test_the_recording_is_the_fictitious_company(acme):
 def test_the_cases_the_checks_exist_for_are_in_the_book(acme):
     june = sections.t_pnl_month("2026-06")
     assert june["slots"]["pnl.var_rimanenze@2026-06"]                          # a quarter adjusted
-    july = sections.t_pnl_month("2026-07")
-    assert july["slots"]["pnl.ebitda@2026-07"] is None and not july["complete"]  # no depreciation
-    october = sections.t_pnl_month("2026-10")
-    assert all(v is None for v in october["slots"].values())                     # nothing loaded
+    july = sections.t_period_completeness("2026-07")
+    assert not july["complete"] and "Ammortamenti" in july["missing"]          # no depreciation: not closed
+    assert sections.t_pnl_month("2026-07")["refused"] == "month_open"           # D7: no figure
+    october = sections.t_period_completeness("2026-10")
+    assert not october["complete"] and not october["present"]                  # nothing loaded
     seg = sections.t_segment_margin("2026-06")
     assert "seg.vp@2026-YTD-06#_CONTO_LAVORO" in seg["slots"]
     assert "seg.cd@2026-YTD-06#_CONTO_LAVORO" not in seg["slots"]                # a line with no ledger

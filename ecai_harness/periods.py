@@ -130,6 +130,15 @@ def covers(named: str, requested: str) -> bool:
     return False
 
 
+def named_explicitly(question: str, state_period: str) -> List[str]:
+    """
+    The periods the question names in words of its own: everything `extract` finds except "questo mese",
+    "il mese", "del mese", which only point at the screen's month. the product owner, 6 Dec 2026: when the screen's month
+    is not closed, a question that names no period of its own is answered on the last closed month.
+    """
+    return extract(_RE_MONTH_THIS.sub(" ", normalise(question)), state_period)
+
+
 def allowed(question: str, state_period: str) -> List[str]:
     """STATE's own period, then whatever the question named."""
     out = [state_period]
@@ -182,15 +191,20 @@ def check_after_state(requested: str, state_period: str, cumulative: bool = Fals
     }}
 
 
-def check(requested: str, question: str, state_period: str) -> Optional[Dict[str, Any]]:
+def check(requested: str, question: str, state_period: str,
+          fallback=None) -> Optional[Dict[str, Any]]:
     """
     None when a tool may be called on `requested`; else the structured refusal the model must
-    surface. The message is the code's, in the words of C5.
+    surface. The message is the code's, in the words of C5. `fallback` is the last closed month when
+    the screen's month is not closed: a question that names no period of its own may use it.
     """
     if not slots.is_period(requested):
         return {"error": {"code": "INVALID_CALL", "detail": f"periodo non valido: {requested!r}",
                           "hint": "Usi un periodo nel formato YYYY-MM, YYYY-Qn, YYYY o YYYY-YTD."}}
     if any(covers(named, requested) for named in allowed(question, state_period)):
+        return None
+    fallbacks = [fallback] if isinstance(fallback, str) else list(fallback or [])
+    if any(covers(f, requested) for f in fallbacks) and not named_explicitly(question, state_period):
         return None
     working, asked = slots.period_name(state_period), slots.period_name(requested)
     return {"error": {

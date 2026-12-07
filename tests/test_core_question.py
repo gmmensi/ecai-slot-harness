@@ -156,8 +156,8 @@ class TestLexicon:
 
     def test_every_measure_concept_has_words_in_the_lexicon(self):
         from ecai_harness import slots
-        concepts = lexicon.default().concepts
         for m in slots.REGISTRY.values():
+            concepts = lexicon.for_capabilities([m.capability]).concepts   # a module's words with the module
             assert m.concept in concepts and concepts[m.concept].tracked, m.name
 
 # ---------------------------------------------------------------------------------------------
@@ -258,7 +258,8 @@ class TestMeasure:
         g = guard.run("Quanto abbiamo incassato dai clienti nel 2026-05?",
                       _final("Gli incassi non sono una misura della piattaforma.", asked="not_tracked",
                              not_available=True), FETCHED)
-        assert _status(g) == {"literal": "pass", "binding": "pass", "measure": "pass", "not_tracked": "pass"}
+        assert _status(g) == {"literal": "pass", "binding": "pass", "measure": "pass", "not_tracked": "pass",
+                              "period": "pass"}
         assert not g.replaced
 
     def test_a_not_tracked_question_answered_in_words_without_not_available_is_replaced(self):

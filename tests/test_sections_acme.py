@@ -28,17 +28,57 @@ def k(name, period, scope=None, **kw):
 
 
 # ---- a non-measurement is a dash, never a zero ----------------------------------------------------
-def test_a_period_with_nothing_loaded_is_all_dashes_and_says_so():
-    s = sections.t_pnl_month("2026-11")
-    assert s["slots"] and all(v is None for v in s["slots"].values())
-    assert sections.N_NO_DATA in s["notes"] and not s["complete"]
+def test_the_slots_of_a_period_with_nothing_loaded_are_all_dashes():
+    """The dash rule holds where the slots are built (a quarter or a year before the first one loaded)."""
+    out = sections._pnl_slots({"has_data": False}, "2026-11")
+    assert out and all(v is None for v in out.values())
+    assert sections._pnl_notes({"has_data": False}, monthly=True) == [sections.N_NO_DATA]
 
 
-def test_a_month_without_depreciation_has_no_ebitda_and_is_not_complete():
-    s = sections.t_pnl_month("2026-07")
-    assert s["slots"][k("pnl.ebitda", "2026-07")] is None and s["slots"][k("pnl.dep", "2026-07")] is None
-    assert s["slots"][k("pnl.ebit", "2026-07")] is not None
-    assert sections.N_NO_DEP in s["notes"] and "Ammortamenti" in s["missing"] and not s["complete"]
+def test_without_depreciation_ebitda_and_depreciation_are_dashes_never_zeros():
+    d = {"has_data": True, "vp": 100.0, "ebit": 10.0, "ebitda": 10.0, "depreciation": 0.0, "has_depreciation": False}
+    out = sections._pnl_slots(d, "2026-07")
+    assert out[k("pnl.ebitda", "2026-07")] is None and out[k("pnl.dep", "2026-07")] is None
+    assert out[k("pnl.ebit", "2026-07")] == 10.0
+    assert sections.N_NO_DEP in sections._pnl_notes(d, monthly=True)
+
+
+# ---- an open month gives no figure (the product owner, 6 Dec, D7, applied to Lorenzo the same day) ---------------
+@pytest.mark.parametrize("call", [
+    lambda: sections.t_pnl_month("2026-07"),            # loaded, no depreciation: not closed
+    lambda: sections.t_pnl_month("2026-08"),            # the month in work
+    lambda: sections.t_pnl_month("2026-11"),            # not started, in a year with data
+    lambda: sections.t_pnl_quarter("2026-Q3"),
+    lambda: sections.t_pnl_ytd("2026-YTD-08"),
+    lambda: sections.t_compare_periods("2026-06", "2026-07"),
+    lambda: sections.t_segment_margin("2026-08"),
+    lambda: sections.t_centro_revenue("2026-07"),
+    lambda: sections.t_fatturato("2026-08"),
+    lambda: sections.t_break_even("2026-YTD-07"),
+    lambda: sections.t_out_of_ebit("2026-YTD-08"),
+    lambda: sections.t_explain_figure("pnl.cd@2026-08"),
+])
+def test_a_period_with_a_month_not_closed_gives_no_figure_and_the_owner_s_sentence(call):
+    s = call()
+    assert s["slots"] == {} and s["refused"] == "month_open" and s["complete"] is False
+    assert s["notes"][0] == "Il mese non è ancora chiuso, pertanto non si possono dare indicazioni."
+
+
+def test_a_longer_period_names_its_months_not_closed():
+    s = sections.t_pnl_ytd("2026-YTD-08")
+    assert any("luglio 2026" in n and "agosto 2026" in n for n in s["notes"])
+
+
+def test_the_year_to_date_alone_and_the_invoiced_to_date_stop_at_the_last_closed_month():
+    assert sections.t_pnl_ytd("2026-YTD")["months"][-1] == "2026-06"
+    assert sections.t_fatturato("2026-YTD")["months"][-1] == "2026-06"
+    assert "refused" not in sections.t_out_of_ebit("2026-YTD")
+
+
+def test_nicola_still_helps_to_close_an_open_month():
+    for s in (sections.t_close_checklist("2026-08"), sections.t_period_completeness("2026-08"),
+              sections.t_next_step("2026-08")):
+        assert "refused" not in s
 
 
 def test_ebitda_is_ebit_plus_depreciation_where_both_are_measured():
@@ -54,9 +94,9 @@ def test_the_inventory_line_is_a_dash_where_no_adjustment_was_booked():
 
 
 # ---- periods ------------------------------------------------------------------------------------
-def test_a_quarter_with_two_months_of_three_says_it_is_partial():
-    s = sections.t_pnl_quarter("2026-Q3")
-    assert s["notes"][0] == sections.N_PARTIAL_QUARTER.format(n=2) and not s["complete"]
+def test_a_closed_quarter_is_complete_and_a_quarter_with_an_open_month_is_refused():
+    assert sections.t_pnl_quarter("2026-Q2")["complete"] is True
+    assert sections.t_pnl_quarter("2026-Q3")["refused"] == "month_open"
 
 
 def test_the_year_to_date_stops_at_the_last_closed_month_and_names_the_ones_left_out():
@@ -65,12 +105,10 @@ def test_the_year_to_date_stops_at_the_last_closed_month_and_names_the_ones_left
     assert any(n.startswith("Mesi caricati ma non completi") and "lug 2026" in n and "ago 2026" in n for n in s["notes"])
 
 
-def test_a_comparison_computes_the_deltas_and_leaves_them_blank_against_an_empty_month():
-    s = sections.t_compare_periods("2026-08", "2026-07")["slots"]
-    vp8, vp7 = s[k("pnl.vp", "2026-08")], s[k("pnl.vp", "2026-07")]
-    assert s[k("pnl.vp", "2026-08", delta="delta_eur", compare_to="2026-07")] == pytest.approx(vp8 - vp7)
-    empty = sections.t_compare_periods("2026-10", "2026-09")["slots"]
-    assert empty[k("pnl.vp", "2026-10", delta="delta_eur", compare_to="2026-09")] is None
+def test_a_comparison_of_two_closed_months_computes_the_deltas():
+    s = sections.t_compare_periods("2026-06", "2026-05")["slots"]
+    vp6, vp5 = s[k("pnl.vp", "2026-06")], s[k("pnl.vp", "2026-05")]
+    assert s[k("pnl.vp", "2026-06", delta="delta_eur", compare_to="2026-05")] == pytest.approx(vp6 - vp5)
 
 
 def test_months_are_compared_with_months_and_quarters_with_quarters():
@@ -143,8 +181,15 @@ def test_an_unknown_supplier_gets_no_proposal():
 
 
 def test_what_left_ebit_is_by_bucket():
-    s = sections.t_out_of_ebit("2026-YTD")["slots"]
-    assert s[k("out.capex", "2026-YTD")] > 0 and s[k("out.altri", "2026-YTD")] > 0
+    s = sections.t_out_of_ebit("2026-YTD")["slots"]                     # resolved to the last closed month, June
+    assert s[k("out.capex", "2026-YTD-06")] > 0 and s[k("out.altri", "2026-YTD-06")] > 0
+
+
+def test_a_year_to_date_with_no_month_is_keyed_by_the_month_it_stops_at():
+    """the product owner, 6 Dec: the key and its period text say where the year stops (here June, closed and adjusted)."""
+    s = sections.t_pnl_ytd("2026-YTD")
+    assert s["period"] == "2026-YTD-06" and "pnl.mdc@2026-YTD-06" in s["slots"]
+    assert not [k for k in s["slots"] if "@2026-YTD#" in k or k.endswith("@2026-YTD")]
 
 
 # ---- provenance -------------------------------------------------------------------------------

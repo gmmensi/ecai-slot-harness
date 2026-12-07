@@ -143,8 +143,9 @@ def _route(question, screen="other", current=None, first=False):
 
 
 class TestPersonas:
-    def test_three_personas_and_giulia_has_no_figures(self):
-        assert set(personas.PERSONAS) == {"giulia", "nicola", "lorenzo"}
+    def test_four_personas_and_giulia_has_no_figures(self):
+        assert set(personas.PERSONAS) == {"giulia", "nicola", "lorenzo", "anna"}       # Anna: 6 Dec, sales only
+        assert personas.PERSONAS["anna"].figures
         assert not personas.PERSONAS["giulia"].figures
         assert personas.CONTRACT_TOOL_SETS[("giulia", "*")] == ("guide_section", "what_can_i_ask", "hand_over")
 
@@ -152,7 +153,8 @@ class TestPersonas:
         assert all(len(v) <= toolbox.MAX_TOOLS_PER_SCREEN for v in personas.CONTRACT_TOOL_SETS.values())
 
     def test_who_meets_the_operator_on_each_screen(self):
-        assert [personas.in_charge(s) for s in personas.SCREENS] == ["nicola", "nicola", "lorenzo", "giulia"]
+        assert [personas.in_charge(s) for s in personas.SCREENS] == ["nicola", "nicola", "lorenzo", "giulia", "giulia"]
+        assert personas.in_charge("sales", ["sales"]) == "anna"           # the Vendite screen, with the module
 
     @pytest.mark.parametrize("question,to", [
         ("Qual è stato il margine di contribuzione da inizio anno?", "lorenzo"),
@@ -442,7 +444,7 @@ class TestLoop:
         row = tr.audit_row()
         assert set(row) >= {"when", "screen", "state_period", "question", "extractor", "tools", "final_json",
                             "guard", "shown", "provenance", "timings", "persona", "route", "conversation_id"}
-        assert row["tools"][0]["name"] == "pnl_month" and set(row["guard"]["verdicts"]) == {"literal", "binding", "measure", "not_tracked"}
+        assert row["tools"][0]["name"] == "pnl_month" and set(row["guard"]["verdicts"]) == {"literal", "binding", "measure", "not_tracked", "period"}
         assert row["provenance"]["digest"] == "fake" and json.loads(tr.to_json())["question"] == tr.question
 
 
@@ -538,7 +540,7 @@ class TestGuide:
     def test_there_is_a_section_per_module_and_the_optional_ones_say_option(self):
         sections = guide.load()
         modules = {sid: s for sid, s in sections.items() if s.get("module")}
-        assert {s["module"] for s in modules.values()} == {"Base", "Budget", "Serie Storiche"}
+        assert {s["module"] for s in modules.values()} == {"Base", "Budget", "Serie Storiche", "Vendite"}
         for s in modules.values():
             if s.get("optional"):
                 assert "opzione" in s["text"].lower()

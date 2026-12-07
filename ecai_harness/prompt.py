@@ -38,11 +38,16 @@ FINAL_SCHEMA: Dict[str, Any] = {
     "required": ["answer", "cited_keys", "asked_measure", "not_available"],
 }
 
-ROUTE_SCHEMA: Dict[str, Any] = {
-    "type": "object",
-    "properties": {"to": {"type": "string", "enum": list(PERSONAS)}, "reason": {"type": "string"}},
-    "required": ["to", "reason"],
-}
+def route_schema(capabilities=None) -> Dict[str, Any]:
+    """Giulia's routing answer: herself or a colleague the tenant HAS (Anna only with the sales module)."""
+    from .personas import GIULIA, colleagues
+    return {"type": "object",
+            "properties": {"to": {"type": "string", "enum": [GIULIA, *colleagues(capabilities)]},
+                           "reason": {"type": "string"}},
+            "required": ["to", "reason"]}
+
+
+ROUTE_SCHEMA: Dict[str, Any] = route_schema(None)          # a tenant without the sales module
 
 
 def validate_final(obj: Any) -> List[str]:
@@ -63,6 +68,14 @@ def validate_final(obj: Any) -> List[str]:
     if reason is not None and not isinstance(reason, str):
         problems.append("not_available_reason: testo oppure null")
     return problems
+
+
+def _fallback_label(period: str, state: Dict[str, Any]) -> str:
+    if "YTD" in period:
+        return "da inizio anno"
+    if period == state.get("margin_horizon") and period != state.get("last_closed"):
+        return "ultimo mese con le rimanenze rettificate"
+    return "ultimo mese chiuso"
 
 
 def _head(persona: str, state: Dict[str, Any], conversation_id: str) -> List[str]:
@@ -86,10 +99,33 @@ def _head(persona: str, state: Dict[str, Any], conversation_id: str) -> List[str
         # the code reads the periods of the question: the model does not compute them
         lines.append("- Periodi su cui può chiamare gli strumenti in questo turno: "
                      + "; ".join([f"{state.get('period_key', '?')} (in lavorazione)"]
-                                 + [f"{k} (nominato nella domanda)" for k in named]) + ".")
+                                 + [f"{k} (nominato nella domanda)" for k in named]
+                                 + [f"{f} ({_fallback_label(f, state)})" for f in (state.get("fallback_periods") or [])
+                                    if f != state.get("period_key") and f not in named])
+                     + ".")
+        default = (state.get("ytd_default") or {}).get("revenue" if persona == "anna" else "margin")
+        if default:
+            lines.append(f"- Se la domanda non nomina un periodo, risponda sul progressivo da inizio anno, {default}, "
+                         "e lo nomini.")
+        if state.get("period_closed") is False:
+            last = state.get("last_closed")
+            lines.append(f"- Il mese in lavorazione ({state.get('period_key', '?')}) non è chiuso e non dà cifre. "
+                         + (f"Se la domanda dice «del mese» o «questo mese», usi {last}, l'ultimo mese chiuso, e lo "
+                            f"nomini. " if last else "")
+                         + "Se nomina un mese non chiuso, risponda: «Il mese non è ancora chiuso, pertanto non "
+                           "si possono dare indicazioni.»")
+        h = state.get("margin_horizon")
+        if h and h < (state.get("last_closed") or state.get("period_key") or h):
+            lines.append(f"- Margini e risultato (conto economico) arrivano fino a {h}, l'ultimo mese con le rimanenze "
+                         "rettificate; i ricavi fino all'ultimo mese chiuso. Oltre, lo strumento lo dice: riporti la "
+                         "sua frase.")
     segs = state.get("segments") or []
     if segs and p.figures:
         lines.append("- Linee (chiave: nome): " + ", ".join(f"{k}: {v}" for k, v in segs) + ".")
+    plines = state.get("product_lines") or []
+    if plines and persona == "anna":
+        lines.append("- Linee di prodotto (codice: nome): " + ", ".join(f"{k}: {v}" for k, v in plines)
+                     + ". Per una linea usi revenue_by_line con detail='linea', oppure line_by_customer.")
     cats = state.get("categories") or []
     if cats and persona == NICOLA:
         lines.append("- Categorie ammesse per una proposta: " + ", ".join(f"{c} ({l})" for c, l in cats) + ".")
@@ -169,13 +205,26 @@ def final_prompt(persona: str, state: Dict[str, Any], conversation_id: str) -> s
     return "\n".join(parts)
 
 
-def route_prompt(conversation_id: str) -> str:
-    """Giulia decides who answers, when the code found nothing: one short generation, JSON."""
+def route_prompt(conversation_id: str, capabilities=None) -> str:
+    """Giulia decides who answers, when the code found nothing: one short generation, JSON. Anna is in the
+    list only for a tenant with the sales module; without it the prompt is exactly as before."""
+    from .personas import has_sales
+    if not has_sales(capabilities):
+        return "\n".join([
+            f"[conversazione {conversation_id}]",
+            "Lei è Giulia. Decida chi deve rispondere alla domanda dell'operatore e risponda in JSON: "
+            "{\"to\": \"giulia\" | \"nicola\" | \"lorenzo\", \"reason\": \"una frase\"}.",
+            "- nicola: inserimento dei dati, chiusura del mese, righe da classificare, caricamento di un file.",
+            "- lorenzo: una cifra, un confronto tra periodi, i margini, l'andamento dei risultati.",
+            "- giulia: come funziona l'applicazione, dove si trova una cosa, che cosa si può chiedere.",
+        ])
     return "\n".join([
         f"[conversazione {conversation_id}]",
         "Lei è Giulia. Decida chi deve rispondere alla domanda dell'operatore e risponda in JSON: "
-        "{\"to\": \"giulia\" | \"nicola\" | \"lorenzo\", \"reason\": \"una frase\"}.",
+        "{\"to\": \"giulia\" | \"nicola\" | \"lorenzo\" | \"anna\", \"reason\": \"una frase\"}.",
         "- nicola: inserimento dei dati, chiusura del mese, righe da classificare, caricamento di un file.",
-        "- lorenzo: una cifra, un confronto tra periodi, i margini, l'andamento dei risultati.",
+        "- lorenzo: i margini, i costi, il risultato, un confronto tra periodi del conto economico.",
+        "- anna: i ricavi e le vendite, per mese, per linea o per cliente; i clienti principali e i target; "
+        "il margine stimato per cliente.",
         "- giulia: come funziona l'applicazione, dove si trova una cosa, che cosa si può chiedere.",
     ])

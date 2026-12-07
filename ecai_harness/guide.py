@@ -20,7 +20,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import yaml
 
-from .personas import LORENZO, NICOLA, PERSONAS
+from .personas import ANNA, LORENZO, NICOLA, PERSONAS, colleagues
 from .toolbox import ToolSpec
 
 DEFAULT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "guide_it.yaml")
@@ -38,8 +38,11 @@ def load(path: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
 
 
 def tools(capabilities: Optional[Iterable[str]] = None, path: Optional[str] = None) -> List[ToolSpec]:
-    guide = load(path)
     caps = None if capabilities is None else set(capabilities)
+    # A section that `requires` a capability exists only for a tenant that has it (Anna, the Vendite
+    # module): without the registry (None) it is hidden, so a tenant without the module sees nothing new.
+    guide = {sid: s for sid, s in load(path).items() if not s.get("requires") or (caps and s["requires"] in caps)}
+    team = colleagues(caps)
 
     def _module(s: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         if not s.get("module"):
@@ -65,7 +68,7 @@ def tools(capabilities: Optional[Iterable[str]] = None, path: Optional[str] = No
     def what_can_i_ask() -> Dict[str, Any]:
         return {"section": "guide_index", "slots": {}, "rows": [], "notes": [],
                 "sections": [{"id": sid, "title": s["title"]} for sid, s in guide.items()],
-                "colleagues": [{"name": PERSONAS[k].name, "field": PERSONAS[k].field} for k in (NICOLA, LORENZO)]}
+                "colleagues": [{"name": PERSONAS[k].name, "field": PERSONAS[k].field} for k in team]}
 
     def hand_over(to: str, reason: str = "") -> Dict[str, Any]:
         return {"section": "hand_over", "to": to, "reason": reason, "slots": {}, "rows": [], "notes": []}
@@ -75,9 +78,13 @@ def tools(capabilities: Optional[Iterable[str]] = None, path: Optional[str] = No
                  {"id": {"type": "string", "enum": sorted(guide), "description": "Identificativo della sezione"}},
                  ("id",)),
         ToolSpec("what_can_i_ask", what_can_i_ask,
-                 "Le sezioni della guida disponibili e che cosa seguono Nicola e Lorenzo."),
-        ToolSpec("hand_over", hand_over, "Passa la conversazione a un collega: nicola (inserimento) o lorenzo (analisi).",
-                 {"to": {"type": "string", "enum": [NICOLA, LORENZO], "description": "Il collega"},
+                 "Le sezioni della guida disponibili e che cosa seguono Nicola e Lorenzo."
+                 if ANNA not in team else "Le sezioni della guida disponibili e che cosa seguono Nicola, Lorenzo e Anna."),
+        ToolSpec("hand_over", hand_over,
+                 "Passa la conversazione a un collega: nicola (inserimento) o lorenzo (analisi)."
+                 if ANNA not in team else
+                 "Passa la conversazione a un collega: nicola (inserimento), lorenzo (analisi) o anna (vendite).",
+                 {"to": {"type": "string", "enum": list(team), "description": "Il collega"},
                   "reason": {"type": "string", "description": "Perché, in una frase"}},
                  ("to",)),
     ]

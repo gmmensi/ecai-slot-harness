@@ -45,7 +45,7 @@ class TestKeys:
         for m in slots.REGISTRY.values():
             assert m.label_it and m.label_en
             assert m.unit in slots.UNITS and m.basis in slots.BASES and m.level in slots.LEVELS
-            assert m.concept and m.capability == "base"
+            assert m.concept and m.capability in ("base", "sales")   # "sales": ACME_BETA, Anna (6 Dec 2026)
             if m.part_of:
                 assert m.part_of in slots.REGISTRY
 
@@ -225,3 +225,19 @@ class TestExpressions:
     def test_keys_in_answer_lists_slots_and_expression_terms_once(self):
         answer = "{pnl.vp@2026-03} {=diff(pnl.vp@2026-03,pnl.vp@2026-02)} {pnl.mdc_pct@2026-03}"
         assert render.keys_in_answer(answer) == ["pnl.vp@2026-03", "pnl.vp@2026-02", "pnl.mdc_pct@2026-03"]
+
+
+def test_a_change_begins_with_its_sign_and_a_level_does_not():
+    """The v2.25 lesson, raised by the UX session on 6 Dec 2026: a delta is read from its first character."""
+    from ecai_harness import render
+    assert render.format_delta(-98317.4, "eur") == "-€ 98.317" and render.format_delta(12000, "eur") == "+€ 12.000"
+    assert render.format_delta(5.23, "pct") == "+5,2%" and render.format_delta(0, "eur") == "€ 0,00"
+    assert render.format_value(-98317.4, "eur") == "€ -98.317"                    # a level keeps its form
+    k = "pnl.vp.delta_eur@2026-06~2026-05"
+    out = render.render(f"Variazione: {{{k}}}.", {k: -98317.4})
+    assert "-€ 98.317" in out.text
+
+
+def test_the_break_even_label_says_it_is_monthly():
+    from ecai_harness import slots
+    assert slots.REGISTRY["be.revenue_break_even"].label_it == "Ricavi mensili di pareggio"

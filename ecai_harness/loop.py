@@ -201,7 +201,9 @@ class PersonaLoop:
                 name, args = self._parse_call(tc)
                 t0 = time.perf_counter()
                 problems = self.toolbox.validate(name, args)
-                result = self.toolbox.run(name, args, question=tr.question, state_period=state.get("period_key"))
+                result = self.toolbox.run(name, args, question=tr.question, state_period=state.get("period_key"),
+                                          fallback_period=state.get("fallback_periods")
+                                          or (None if state.get("period_closed", True) else state.get("last_closed")))
                 err = (result.get("error") or {}).get("code")
                 payload = json.dumps(result, ensure_ascii=False)
                 tr.calls.append(CallRecord(turn=turn, name=name,
@@ -283,7 +285,8 @@ class PersonaLoop:
             ok = self._final_turn(tr, previous)
         if ok and tr.final is not None:
             texts = [t for s in tr.sections for t in row_texts(s)]
-            g = _guard.run(question, tr.final, tr.fetched, texts, reading=reading, lex=self.lex)
+            g = _guard.run(question, tr.final, tr.fetched, texts, reading=reading, lex=self.lex,
+                           state_period=state.get("period_key"))
             tr.guard = dict(g.to_dict(), **{k: v for k, v in tr.guard.items() if k == "byte_tokens_removed"})
             if g.replaced:
                 tr.replaced, tr.shown = True, g.replacement
@@ -304,13 +307,15 @@ class Conversation:
 
     def __init__(self, client, policy: ModelPolicy, toolbox_for: Callable[[str, str], Toolbox],
                  conversation_id: Optional[str] = None, enabled: Optional[Callable[[], bool]] = None,
-                 lex: Optional[_lexicon.Lexicon] = None):
+                 lex: Optional[_lexicon.Lexicon] = None, capabilities=None):
         self.client = client
         self.policy = policy
         self.toolbox_for = toolbox_for                 # (persona, screen) -> the tools of that screen
         self.id = conversation_id or uuid.uuid4().hex[:12]
         self.enabled = enabled or _default_enabled
-        self.lex = lex or _lexicon.default()
+        # The tenant's modules: "sales" brings Anna, her vocabulary and her tools. None = the base module only.
+        self.capabilities = tuple(capabilities or ())
+        self.lex = lex or _lexicon.for_capabilities(self.capabilities)
         self.current: Optional[str] = None
         self.questions: List[str] = []                 # the operator's questions: the only history
         self.turns: List[SlotTurn] = []
@@ -331,13 +336,13 @@ class Conversation:
             return {"to": _personas.GIULIA, "reason": "AI disattivata"}
         try:
             r = self.client.chat(self.policy.model,
-                                 [{"role": "system", "content": _prompt.route_prompt(self.id)},
+                                 [{"role": "system", "content": _prompt.route_prompt(self.id, self.capabilities)},
                                   {"role": "user", "content": question}],
                                  think=self.policy.think, keep_alive=self.policy.keep_alive,
                                  options={"temperature": 0, "num_ctx": self.policy.num_ctx, "num_predict": 120},
-                                 format=_prompt.ROUTE_SCHEMA)
+                                 format=_prompt.route_schema(self.capabilities))
             d = json.loads(r.content)
-            if isinstance(d, dict) and d.get("to") in _personas.PERSONAS:
+            if isinstance(d, dict) and d.get("to") in (_personas.GIULIA, *_personas.colleagues(self.capabilities)):
                 return {"to": d["to"], "reason": str(d.get("reason") or "")}
         except (AgentUnavailable, AgentTimeout, json.JSONDecodeError, TypeError):
             pass
@@ -352,11 +357,11 @@ class Conversation:
     def ask(self, question: str, screen: str, state: Dict[str, Any]) -> SlotTurn:
         reading = self.lex.read(question)
         route = _personas.route(reading, screen, current=self.current,
-                                first=not self.turns and not self._carried)
+                                first=not self.turns and not self._carried, capabilities=self.capabilities)
         if route.ask_giulia:
-            route = _personas.routed_by_giulia(self._giulia_decides(question), route)
+            route = _personas.routed_by_giulia(self._giulia_decides(question), route, self.capabilities)
         turn = self._run(route.to, question, screen, state, route)
-        if turn.handover_to in (_personas.NICOLA, _personas.LORENZO) and turn.handover_to != route.to:
+        if turn.handover_to in _personas.colleagues(self.capabilities) and turn.handover_to != route.to:
             # the persona itself asked to hand over (Giulia's tool): the line is hers, the answer his
             second = _personas.Route(to=turn.handover_to, from_=route.to, decided_by="giulia",
                                      reason=turn.handover_reason, handover=True,

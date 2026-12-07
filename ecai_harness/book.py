@@ -103,3 +103,121 @@ def get_book() -> Book:
             raise RuntimeError("no Book configured: call book.set_book() first")
         _BOOK = _DEFAULT()
     return _BOOK
+
+
+# --------------------------------------------------------------------------------------------
+# An open month (the product owner, 6 Dec 2026, D7): "il mese non è ancora chiuso, pertanto non si possono dare
+# indicazioni". For analysis an open month is as if it were not there; Nicola still helps to close it.
+# --------------------------------------------------------------------------------------------
+MONTH_CLOSED, MONTH_OPEN, MONTH_NONE = "closed", "open", "none"
+
+
+def _completeness(period: str) -> Optional[dict]:
+    try:
+        return get_book().period_completeness(period)
+    except Exception:  # noqa: BLE001  (a month the book cannot read has nothing in it)
+        return None
+
+
+def month_status(period: str) -> str:
+    """
+    `closed`: every required source loaded (the P&L's own completeness). `none`: nothing loaded in the
+    year up to this month, so there is no history to be open in (a year before the first one loaded: its
+    figures are not measured, as before). `open`: anything else, a month half loaded or not started in a
+    year that has data. A month with registers parsed and nothing committed is open, not empty.
+    """
+    c = _completeness(period)
+    if c and c.get("complete"):
+        return MONTH_CLOSED
+    year, month = int(period[:4]), int(period[5:7])
+    for k in range(1, month + 1):
+        ck = _completeness(f"{year}-{k:02d}")
+        if ck and (ck.get("complete") or ck.get("present")):
+            return MONTH_OPEN
+    return MONTH_NONE
+
+
+def open_months(months) -> list:
+    return [p for p in months if month_status(p) == MONTH_OPEN]
+
+
+def last_closed_month(upto: str) -> Optional[str]:
+    """The last closed month at or before `upto`, in its year or the one before. None if there is none."""
+    year, month = int(upto[:4]), int(upto[5:7])
+    for y, m0 in ((year, month), (year - 1, 12)):
+        for k in range(m0, 0, -1):
+            p = f"{y}-{k:02d}"
+            if month_status(p) == MONTH_CLOSED:
+                return p
+    return None
+
+
+# --------------------------------------------------------------------------------------------
+# The margin horizon (the product owner, 6 Dec 2026): the P&L (VP, costs, MdC, MIL, EBIT, EBITDA, margin per line,
+# break-even, MdC stimato) is read up to the last month that carries an INVENTORY ADJUSTMENT. After it the
+# margin is on a purchase basis and not yet final: the adjustment is booked at quarter end. Revenue (A1),
+# invoiced revenue and the sales side run to the last closed month: the adjustment does not touch them.
+# The horizon moves by itself when the next adjustment is booked. A year with no adjustment at all (a
+# company that books none, or a year before its first) has no horizon: its P&L says it is on a purchase basis.
+# --------------------------------------------------------------------------------------------
+N_NOT_ADJUSTED = ("Il margine di {months} non è ancora definitivo: le rimanenze si rettificano a fine trimestre. "
+                  "Posso darle il dato fino a {last}, l'ultimo mese con le rimanenze rettificate.")
+
+
+def _adjusted(period: str) -> bool:
+    try:
+        d = get_book().period_pnl(period)
+    except Exception:  # noqa: BLE001  (a month the book cannot read carries no adjustment)
+        return False
+    return bool(d and d.get("has_data", True) and (d.get("vp_adjustment") or d.get("cost_adjustment")))
+
+
+def inventory_horizon(year: int) -> Optional[str]:
+    """The last month of `year` that carries an inventory adjustment, or None if none does."""
+    last = None
+    for k in range(1, 13):
+        p = f"{year}-{k:02d}"
+        if _adjusted(p):
+            last = p
+    return last
+
+
+def beyond_horizon(months) -> list:
+    """The months after their year's inventory horizon (a year with no horizon has none beyond it)."""
+    out, cache = [], {}
+    for p in months:
+        y = int(p[:4])
+        if y not in cache:
+            cache[y] = inventory_horizon(y)
+        if cache[y] and p > cache[y]:
+            out.append(p)
+    return out
+
+
+def month_word(period: str) -> str:
+    names = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre",
+             "ottobre", "novembre", "dicembre")
+    return names[int(period[5:7]) - 1]
+
+
+def words_and(items) -> str:
+    items = list(items)
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " e " + items[-1]
+
+
+N_OFFER = ("Il dato fino a {last} è il periodo {key} ({span}), da inizio anno: non il solo mese di {last}.")
+
+
+def not_adjusted_note(beyond, horizon: str) -> str:
+    return N_NOT_ADJUSTED.format(months=words_and([month_word(p) for p in beyond]), last=month_word(horizon))
+
+
+def offer_period(horizon: str) -> str:
+    """The period a refusal past the horizon offers: the year to date to the horizon, never the month alone
+    (6 Dec 2026: "fino a settembre" was read as the month of September)."""
+    return f"{horizon[:4]}-YTD-{horizon[5:7]}"
+
+
+def offer_note(horizon: str) -> str:
+    return N_OFFER.format(last=month_word(horizon), key=offer_period(horizon),
+                          span=f"gennaio–{month_word(horizon)} {horizon[:4]}")

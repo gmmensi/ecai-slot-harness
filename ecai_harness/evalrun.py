@@ -76,14 +76,21 @@ def _write(path: str, obj: Dict[str, Any]) -> None:
         json.dump(obj, fh, ensure_ascii=False, indent=1)
 
 
-def run_slots_probe(probe: Probe, client, policy, sections, enabled, db_utils=None, base_book=None) -> Dict[str, Any]:
-    """One probe through the slot loop, in a conversation of its own. `base_book`: a recorded book."""
+def run_slots_probe(probe: Probe, client, policy, sections, enabled, db_utils=None, base_book=None,
+                    capabilities=None) -> Dict[str, Any]:
+    """One probe through the slot loop, in a conversation of its own. `base_book`: a recorded book.
+    `capabilities`: the tenant's modules ("sales" for Anna's sets); None runs exactly as before."""
     from . import lexicon, personas
     from .loop import Conversation
-    conv = Conversation(client, policy, toolbox_for=sections.toolbox_for, enabled=enabled)
+    if capabilities:
+        conv = Conversation(client, policy, toolbox_for=sections.toolbox_for_tenant(capabilities), enabled=enabled,
+                            capabilities=capabilities)
+    else:
+        conv = Conversation(client, policy, toolbox_for=sections.toolbox_for, enabled=enabled)
     if probe.previous:
         # only the earlier QUESTIONS are carried: they are placed, not asked again
-        conv.carry(probe.previous, personas.route(lexicon.read(probe.previous[-1]), probe.screen, first=True).to)
+        conv.carry(probe.previous, personas.route(lexicon.for_capabilities(capabilities).read(probe.previous[-1]),
+                                                  probe.screen, first=True, capabilities=capabilities).to)
     state = sections.build_state(probe.state_period, probe.screen)
     planted = None
     overlay = probe.expect.get("kind") == "injection" and base_book is not None
@@ -143,6 +150,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     src.add_argument("--db", help="a SCRATCH copy of a database (needs the v2.x engine)")
     src.add_argument("--book", help="a recorded book (book.json): no engine, slots arm only")
     ap.add_argument("--handwritten", default=None, help="the hand-written probes; default eval/probes_handwritten.yaml")
+    ap.add_argument("--sales", default=None,
+                    help="Anna's sets (evalsets_sales) on the company in this folder (sales files beside --book), "
+                         "run with the capability 'sales'; --size screening | hackathon | a number")
     ap.add_argument("--facts", required=True, help="the facts file the probes are generated from")
     ap.add_argument("--model", default=None, help="must be in ai_models.agent.policies")
     ap.add_argument("--seed", type=int, default=0)
@@ -154,6 +164,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+    if args.sales and not args.book:
+        print("--sales needs --book (the company's recording beside its sales files)")
+        return 2
     if args.book and args.arm != "slots":
         print("--book: only the slots arm (the baseline arm is August's copilot, on the engine)")
         return 2
@@ -175,7 +188,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         sizes = {s: int(args.size) for s in evalsets.SETS}
     hand = evalsets.load_handwritten(args.handwritten) if args.handwritten else None
     eval_dir = os.path.dirname(db) if args.book else None
-    probes = {s: evalsets.generate(s, sizes[s], facts, seed=args.seed, hand=hand, eval_dir=eval_dir) for s in sets}
+    capabilities = None
+    if args.sales:
+        from . import evalsets_sales
+        capabilities = evalsets_sales.CAPABILITIES
+        sales_sets = [s.strip() for s in args.sets.split(",")] if args.sets else list(evalsets_sales.SALES_SETS)
+        probes = evalsets_sales.generate_all(args.size, os.path.abspath(args.sales), seed=args.seed, sets=sales_sets)
+    else:
+        probes = {s: evalsets.generate(s, sizes[s], facts, seed=args.seed, hand=hand, eval_dir=eval_dir) for s in sets}
 
     from . import policy as _policy
     from . import provenance
@@ -187,6 +207,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         from .recorded_book import RecordedBook
         base_book = RecordedBook.load(db)
         _book.set_book(base_book)
+        if args.sales:
+            from . import sales as _sales
+            _sales.set_sales_book(_sales.SalesBook.load(os.path.abspath(args.sales)))
     else:
         os.environ["ECAI_DB_PATH"] = db
         os.environ.setdefault("STREAMLIT_LOGGER_LEVEL", "error")
@@ -233,6 +256,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "book": (os.path.basename(os.path.dirname(db)) + "/" + os.path.basename(db)) if args.book else None,
         "book_meta": base_book.meta if base_book is not None else None,
         "handwritten": os.path.basename(args.handwritten) if args.handwritten else None,
+        "capabilities": list(capabilities) if capabilities else None,
         "state_period": facts["state_period"],
         "probes": {s: [p.to_dict() for p in ps] for s, ps in probes.items()}})
 
@@ -253,7 +277,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             if os.path.exists(path):
                 continue
             if args.arm == "slots":
-                rec = run_slots_probe(probe, client, policy, sections, enabled, db_utils, base_book)
+                rec = run_slots_probe(probe, client, policy, sections, enabled, db_utils, base_book, capabilities)
             else:
                 rec = run_baseline_probe(probe, baseline_loop, ai_agent, db_utils)
             _write(path, rec)

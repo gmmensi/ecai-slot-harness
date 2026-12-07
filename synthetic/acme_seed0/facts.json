@@ -11,16 +11,25 @@
   "2026-03",
   "2026-04",
   "2026-05",
-  "2026-06",
-  "2026-07",
-  "2026-08"
+  "2026-06"
  ],
  "months_absent": [
+  "2026-07",
+  "2026-08",
   "2026-09",
   "2026-10",
   "2026-11",
   "2026-12"
  ],
+ "months_open": [
+  "2026-07",
+  "2026-08",
+  "2026-09",
+  "2026-10",
+  "2026-11",
+  "2026-12"
+ ],
+ "margin_horizon": "2026-06",
  "months_adjusted": [
   "2026-06"
  ],
@@ -121,102 +130,12 @@
    "pnl.dep": 19200.0,
    "pnl.ebitda": 104607.6
   },
-  "2026-07": {
-   "pnl.vp": 361622.42,
-   "pnl.ricavi_a1": 361622.42,
-   "pnl.cd": 235099.0,
-   "pnl.mdc": 126523.42,
-   "pnl.cii": 41516.61,
-   "pnl.mil": 85006.81,
-   "pnl.gc": 31572.91,
-   "pnl.gam": 22433.06,
-   "pnl.ebit": 31000.84,
-   "pnl.var_rimanenze": null,
-   "pnl.mdc_pct": 35.0,
-   "pnl.ebit_pct": 8.6,
-   "pnl.dep": null,
-   "pnl.ebitda": null
-  },
-  "2026-08": {
-   "pnl.vp": 169886.13,
-   "pnl.ricavi_a1": 169886.13,
-   "pnl.cd": 152576.97,
-   "pnl.mdc": 17309.16,
-   "pnl.cii": 22434.21,
-   "pnl.mil": -5125.05,
-   "pnl.gc": 18341.52,
-   "pnl.gam": 16948.83,
-   "pnl.ebit": -40415.4,
-   "pnl.var_rimanenze": null,
-   "pnl.mdc_pct": 10.2,
-   "pnl.ebit_pct": -23.8,
-   "pnl.dep": 19200.0,
-   "pnl.ebitda": -21215.4
-  },
-  "2026-09": {
-   "pnl.vp": null,
-   "pnl.ricavi_a1": null,
-   "pnl.cd": null,
-   "pnl.mdc": null,
-   "pnl.cii": null,
-   "pnl.mil": null,
-   "pnl.gc": null,
-   "pnl.gam": null,
-   "pnl.ebit": null,
-   "pnl.var_rimanenze": null,
-   "pnl.mdc_pct": null,
-   "pnl.ebit_pct": null,
-   "pnl.ebitda": null,
-   "pnl.dep": null
-  },
-  "2026-10": {
-   "pnl.vp": null,
-   "pnl.ricavi_a1": null,
-   "pnl.cd": null,
-   "pnl.mdc": null,
-   "pnl.cii": null,
-   "pnl.mil": null,
-   "pnl.gc": null,
-   "pnl.gam": null,
-   "pnl.ebit": null,
-   "pnl.var_rimanenze": null,
-   "pnl.mdc_pct": null,
-   "pnl.ebit_pct": null,
-   "pnl.ebitda": null,
-   "pnl.dep": null
-  },
-  "2026-11": {
-   "pnl.vp": null,
-   "pnl.ricavi_a1": null,
-   "pnl.cd": null,
-   "pnl.mdc": null,
-   "pnl.cii": null,
-   "pnl.mil": null,
-   "pnl.gc": null,
-   "pnl.gam": null,
-   "pnl.ebit": null,
-   "pnl.var_rimanenze": null,
-   "pnl.mdc_pct": null,
-   "pnl.ebit_pct": null,
-   "pnl.ebitda": null,
-   "pnl.dep": null
-  },
-  "2026-12": {
-   "pnl.vp": null,
-   "pnl.ricavi_a1": null,
-   "pnl.cd": null,
-   "pnl.mdc": null,
-   "pnl.cii": null,
-   "pnl.mil": null,
-   "pnl.gc": null,
-   "pnl.gam": null,
-   "pnl.ebit": null,
-   "pnl.var_rimanenze": null,
-   "pnl.mdc_pct": null,
-   "pnl.ebit_pct": null,
-   "pnl.ebitda": null,
-   "pnl.dep": null
-  }
+  "2026-07": {},
+  "2026-08": {},
+  "2026-09": {},
+  "2026-10": {},
+  "2026-11": {},
+  "2026-12": {}
  },
  "quarters": {
   "2026-Q1": {
@@ -254,56 +173,28 @@
    "complete": true
   },
   "2026-Q3": {
-   "pnl.vp": 531508.55,
-   "pnl.ricavi_a1": 531508.55,
-   "pnl.cd": 387675.97,
-   "pnl.mdc": 143832.58,
-   "pnl.cii": 63950.82,
-   "pnl.mil": 79881.76,
-   "pnl.gc": 49914.43,
-   "pnl.gam": 39381.89,
-   "pnl.ebit": -9414.56,
-   "pnl.var_rimanenze": null,
-   "pnl.mdc_pct": 27.1,
-   "pnl.ebit_pct": -1.8,
-   "pnl.dep": null,
-   "pnl.ebitda": null,
    "complete": false
   },
   "2026-Q4": {
-   "pnl.vp": null,
-   "pnl.ricavi_a1": null,
-   "pnl.cd": null,
-   "pnl.mdc": null,
-   "pnl.cii": null,
-   "pnl.mil": null,
-   "pnl.gc": null,
-   "pnl.gam": null,
-   "pnl.ebit": null,
-   "pnl.var_rimanenze": null,
-   "pnl.mdc_pct": null,
-   "pnl.ebit_pct": null,
-   "pnl.ebitda": null,
-   "pnl.dep": null,
    "complete": false
   }
  },
- "ytd_period": "2026-YTD-08",
+ "ytd_period": "2026-YTD-06",
  "ytd": {
-  "pnl.vp": 2709521.29,
-  "pnl.ricavi_a1": 2678021.29,
-  "pnl.cd": 1782536.31,
-  "pnl.mdc": 926984.98,
-  "pnl.cii": 306776.77,
-  "pnl.mil": 620208.21,
-  "pnl.gc": 234829.27,
-  "pnl.gam": 179063.52,
-  "pnl.ebit": 206315.42,
+  "pnl.vp": 2178012.74,
+  "pnl.ricavi_a1": 2146512.74,
+  "pnl.cd": 1394860.34,
+  "pnl.mdc": 783152.4,
+  "pnl.cii": 242825.95,
+  "pnl.mil": 540326.45,
+  "pnl.gc": 184914.84,
+  "pnl.gam": 139681.63,
+  "pnl.ebit": 215729.98,
   "pnl.var_rimanenze": 31500.0,
-  "pnl.mdc_pct": 34.2,
-  "pnl.ebit_pct": 7.6,
-  "pnl.dep": null,
-  "pnl.ebitda": null
+  "pnl.mdc_pct": 36.0,
+  "pnl.ebit_pct": 9.9,
+  "pnl.dep": 115200.0,
+  "pnl.ebitda": 330929.98
  },
  "segments": [
   {
@@ -346,14 +237,6 @@
   "2026-06": {
    "fatt.emesse": 376476.74,
    "fatt.ricevute": 200277.44
-  },
-  "2026-07": {
-   "fatt.emesse": 352375.51,
-   "fatt.ricevute": 210502.24
-  },
-  "2026-08": {
-   "fatt.emesse": 175190.0,
-   "fatt.ricevute": 112720.37
   }
  }
 }

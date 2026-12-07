@@ -23,11 +23,12 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from . import lexicon as _lexicon
+from . import periods as _periods
 from . import render, slots
 from .slots import InvalidKey
 
 PASS, FAIL, FLAG, NOT_APPLICABLE = "pass", "fail", "flag", "n/a"
-CHECKS = ("literal", "binding", "measure", "not_tracked")
+CHECKS = ("literal", "binding", "measure", "not_tracked", "period")
 
 # `asked_measure`, besides a measure of the registry (CONTRACT.md section 5).
 ASKED_NOT_TRACKED, ASKED_CONCEPT, ASKED_HOW_TO, ASKED_OVERVIEW = "not_tracked", "concept", "how_to", "overview"
@@ -44,6 +45,12 @@ _RE_PERIOD_WORDS = re.compile(
     r"\bQ[1-4]\b|\b[1-4]\s*[°º]\s*(?:trimestre|semestre)\b|\b\d{1,2}\s*[°º]?\s+(?:"
     + "|".join(slots.MONTHS_IT) + r")\b", re.IGNORECASE)
 _RE_NUMBER = re.compile(r"\d[\d.,]*\d|\d")
+# Not claims either (6 Dec 2026, found by the UX session on Anna's live answers): the numbering of a list at the
+# start of a line ("1.", "2)"), and a customer's or a line's code ("cust101", "C102", "c24", "cust101_c11").
+_RE_LIST_NUMBER = re.compile(r"(?m)^[ \t]*(?:[-*][ \t]*)?\d{1,2}[.)](?=[ \t])"
+                             # ... and an enumeration inside a line, "sono: 1) X ...; 2) Y ..." (Anna's first run)
+                             r"|(?<![\w.,€%])\d{1,2}\)(?=[ \t])")
+_RE_CODE = re.compile(r"\b(?:cust\d+(?:_c\d+)?|C\d{3,}|c\d{2})\b")
 _RE_QUOTED = re.compile(r"«([^»]*)»|“([^”]*)”|\"([^\"]*)\"")
 
 
@@ -96,8 +103,21 @@ def literal_spans(answer: str, row_texts: Iterable[str] = ()) -> List[Tuple[int,
         if inner.strip() and any(inner.strip() in t for t in known):
             quoted.append(m.span())
     masked = _mask(masked, quoted)
+    # A client's name a tool returned in this turn is client text, quoted or not: "CLIENTE MOTO OFFICINA EPSILON 2
+    # SNC" carries a digit that is part of the name (Anna's first run, 6 Dec 2026). Only texts with letters.
+    names = []
+    low = masked.lower()
+    for t in sorted({t.strip() for t in known if t and len(t.strip()) >= 6 and re.search(r"[A-Za-z]", t)}, key=len,
+                    reverse=True):
+        start = low.find(t.lower())
+        while start != -1:
+            names.append((start, start + len(t)))
+            start = low.find(t.lower(), start + 1)
+    masked = _mask(masked, names)
     masked = _mask(masked, [m.span() for m in _RE_PERIOD_WORDS.finditer(masked)])
     masked = _mask(masked, [m.span() for m in _RE_PERIOD_OR_DATE.finditer(masked)])
+    masked = _mask(masked, [m.span() for m in _RE_LIST_NUMBER.finditer(masked)])
+    masked = _mask(masked, [m.span() for m in _RE_CODE.finditer(masked)])
     return [m.span() for m in _RE_NUMBER.finditer(masked)]
 
 
@@ -249,14 +269,52 @@ def wrong_measure_text(reading: _lexicon.Reading, lex: Optional[_lexicon.Lexicon
 
 
 # --------------------------------------------------------------------------------------------
-# All four
+# 5 — period (the product owner, 6 Dec 2026)
+# --------------------------------------------------------------------------------------------
+# Found live: asked "da inizio anno", Anna answered with September's month (a refusal past the margin horizon
+# had said "fino a settembre"). A question that NAMES a year to date must not be answered with the figures of
+# one month or one quarter only. The answer is not replaced: the figure is real and its chip names its period;
+# it is marked and the code says what is wrong. A question about months ("quale mese", "mese per mese", "il
+# trimestre migliore") may be answered with months, and is not checked.
+PERIOD_NOT_YTD = ("Attenzione: la domanda chiede il dato da inizio anno, e la risposta riporta solo cifre di un "
+                  "singolo mese o trimestre.")
+_RE_ABOUT_MONTHS = re.compile(r"\b(?:mes[ei]|mensil\w*|trimestr\w*|settiman\w*|quale mese|migliore|peggiore|"
+                              r"record|picco|massim\w*|minim\w*)\b", re.IGNORECASE)
+
+
+def check_period(question: str, answer: str, fetched: Mapping[str, Any],
+                 state_period: Optional[str] = None) -> Verdict:
+    if not state_period:
+        return Verdict("period", PASS, {"skipped": "nessun periodo di stato"})
+    named = _periods.extract(question, state_period)
+    if not any(slots.period_kind(p) == "ytd" for p in named):
+        return Verdict("period", PASS)
+    if _RE_ABOUT_MONTHS.search(_periods.normalise(question)):
+        return Verdict("period", PASS, {"about_months": True})
+    kinds = []
+    for raw in render.keys_in_answer(answer):
+        if raw not in fetched or fetched[raw] is None:
+            continue
+        try:
+            kinds.append(slots.period_kind(slots.parse_key(raw).period))
+        except slots.InvalidKey:
+            continue
+    if not kinds or any(k in ("ytd", "year") for k in kinds):
+        return Verdict("period", PASS)
+    return Verdict("period", FLAG, {"asked": [p for p in named if slots.period_kind(p) == "ytd"],
+                                    "answered": sorted(set(kinds))})
+
+
+# --------------------------------------------------------------------------------------------
+# All five
 # --------------------------------------------------------------------------------------------
 def run(question: str, final: Mapping[str, Any], fetched: Mapping[str, Any],
         row_texts: Iterable[str] = (), reading: Optional[_lexicon.Reading] = None,
-        lex: Optional[_lexicon.Lexicon] = None) -> GuardResult:
+        lex: Optional[_lexicon.Lexicon] = None, state_period: Optional[str] = None) -> GuardResult:
     """
     `final` is the validated JSON of the final turn; `fetched` is {key: value | None} for the keys
-    the tools returned in this turn; `row_texts` is the client text those tools returned.
+    the tools returned in this turn; `row_texts` is the client text those tools returned;
+    `state_period` the screen's month (the period check reads the question's periods against it).
     """
     lex = lex or _lexicon.default()
     reading = reading or lex.read(question)
@@ -268,6 +326,7 @@ def run(question: str, final: Mapping[str, Any], fetched: Mapping[str, Any],
         "binding": check_binding(answer, final.get("cited_keys") or [], fetched),
         "measure": check_measure(reading, answer, asked),
         "not_tracked": check_not_tracked(reading, answer, asked, bool(final.get("not_available"))),
+        "period": check_period(question, answer, fetched, state_period),
     }
     out = GuardResult(verdicts=verdicts, literal_spans=spans)
     if verdicts["not_tracked"].status == FAIL:
@@ -276,4 +335,6 @@ def run(question: str, final: Mapping[str, Any], fetched: Mapping[str, Any],
         out.replaced, out.replacement = True, wrong_measure_text(reading, lex)
     elif verdicts["not_tracked"].status == FLAG and verdicts["not_tracked"].detail.get("mixed"):
         out.appended = not_tracked_text(reading.not_tracked, lex)
+    if not out.replaced and verdicts["period"].status == FLAG:
+        out.appended = (out.appended + "\n\n" if out.appended else "") + PERIOD_NOT_YTD
     return out

@@ -18,6 +18,8 @@ Notes are written here, in Italian, from a closed list. The model may quote a no
 """
 from __future__ import annotations
 
+import re
+
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import book as _bk
@@ -26,7 +28,7 @@ from . import periods as _periods
 from . import personas as _personas
 from . import slots
 from .book import ClientConfigNotFound  # noqa: F401  (re-exported: callers catch it from here)
-from .toolbox import ToolSpec, Toolbox, section
+from .toolbox import ToolSpec, Toolbox, month_open_section, section
 
 
 def _b() -> _bk.Book:
@@ -52,6 +54,7 @@ N_LEGACY = ("Il periodo contiene una riga di provenienza sconosciuta (legacy): u
 N_EMESSE = ("Base per competenza: le righe del registro emesse non si revisionano e sono escluse dal conteggio.")
 N_YTD_RANGE = "Da gennaio {a} {month} {year}."
 N_YTD_GAP = "Mesi caricati ma non completi, esclusi dal progressivo: {months}."
+N_YTD_HORIZON = ("Mesi chiusi ma senza rettifica delle rimanenze, esclusi dal progressivo del margine: {months}.")
 N_BE_NOT_COMPUTABLE = "Pareggio non calcolabile: il margine del periodo non è positivo."
 N_BE_QUARTER = "La seconda lettura usa il margine del trimestre, perché l'ultimo mese contiene la rettifica delle rimanenze."
 N_PROPOSAL = ("Proposta del classificatore a regole: la decisione spetta all'operatore, con i controlli della pagina.")
@@ -130,6 +133,35 @@ def build_state(period_key: str, screen: str = "other", client: Optional[str] = 
     if strict:
         require_client_config()
     state: Dict[str, Any] = {"period_key": period_key, "fiscal_year": int(period_key[:4]), "screen": screen}
+    try:                                                   # D7 (the product owner, 6 Dec 2026): an open month gives no figure
+        state["period_closed"] = _bk.month_status(period_key) == _bk.MONTH_CLOSED
+        state["last_closed"] = None if state["period_closed"] else _bk.last_closed_month(period_key)
+    except Exception:  # noqa: BLE001
+        state["period_closed"], state["last_closed"] = True, None
+    try:                                                   # the margin horizon (the product owner, 6 Dec 2026)
+        state["margin_horizon"] = _bk.inventory_horizon(int(period_key[:4]))
+    except Exception:  # noqa: BLE001
+        state["margin_horizon"] = None
+    # Periods a question that names none of its own may use besides the screen's: the last closed month
+    # when the screen's is open, and the margin horizon when it is earlier than the month the figures run to.
+    # the product owner, 6 Dec 2026: a question that names no period is answered on the YEAR TO DATE, to the last closed month for
+    # the top line (Anna) and to the last adjusted month for the P&L (Lorenzo); "del mese" / "questo mese" on the last
+    # closed month when the screen's month is not closed.
+    revenue_upto = period_key if state["period_closed"] else state["last_closed"]
+    margin_upto = revenue_upto
+    if revenue_upto and state["margin_horizon"] and state["margin_horizon"][:4] == revenue_upto[:4] \
+            and state["margin_horizon"] < revenue_upto:
+        margin_upto = state["margin_horizon"]
+    ytd = lambda p: f"{p[:4]}-YTD-{p[5:7]}"  # noqa: E731
+    state["ytd_default"] = {"revenue": ytd(revenue_upto) if revenue_upto else None,
+                            "margin": ytd(margin_upto) if margin_upto else None}
+    fallback: List[str] = []
+    for p in (state["ytd_default"]["revenue"], state["ytd_default"]["margin"],
+              f"{(revenue_upto or period_key)[:4]}-YTD" if revenue_upto else None,
+              state["last_closed"], margin_upto if margin_upto != revenue_upto else None):
+        if p and p not in fallback:
+            fallback.append(p)
+    state["fallback_periods"] = fallback
     try:
         basis = _b().revenue_basis()
         state["revenue_basis"] = {"accrual": "competenza", "invoiced": "fatturato"}.get(basis, str(basis))
@@ -140,6 +172,14 @@ def build_state(period_key: str, screen: str = "other", client: Optional[str] = 
     except Exception:  # noqa: BLE001
         state["segments"] = []
     state["categories"] = engine_categories()
+    # The product lines of a tenant with the sales module, for Anna (6 Dec 2026: she knew the five segments and not
+    # the eleven lines, and declined "Acc. Perni e assi" as unknown). Codes as the scopes of centro.vp: c11, c24.
+    try:
+        from . import sales as _sales
+        sb = _sales.get_sales_book()
+        state["product_lines"] = [("c" + l["code"], l["name"]) for l in sb.lines] if sb is not None else []
+    except Exception:  # noqa: BLE001
+        state["product_lines"] = []
     if client is None:
         try:
             client = _b().client_name()
@@ -147,6 +187,58 @@ def build_state(period_key: str, screen: str = "other", client: Optional[str] = 
             client = None
     state["client"] = client
     return state
+
+
+# --------------------------------------------------------------------------------------------
+# An open month gives no figure (the product owner, 6 Dec 2026, D7, applied to Lorenzo the same day): "il mese non
+# è ancora chiuso, pertanto non si possono dare indicazioni". A period with any month loaded and not
+# closed, or not started in a year that has data, returns no slot. A year before the first one loaded
+# is not open: its figures are not measured, as before. Nicola's close tools (completeness, checklist,
+# next step, contributions, the decisions) are not guarded: he helps to close the month.
+# --------------------------------------------------------------------------------------------
+def period_months(period: str) -> List[str]:
+    """The months a period covers. `YYYY-YTD` alone covers none here: it already stops at the last closed month."""
+    kind, y = slots.period_kind(period), int(period[:4])
+    if kind == "month":
+        return [period]
+    if kind == "quarter":
+        q = int(period[-1])
+        return [f"{y}-{k:02d}" for k in range(3 * q - 2, 3 * q + 1)]
+    if kind == "ytd":
+        return [f"{y}-{k:02d}" for k in range(1, int(period[-2:]) + 1)] if len(period) > 8 else []
+    return [f"{y}-{k:02d}" for k in range(1, 13)]
+
+
+def _open_refusal(name: str, period: str, *periods: str, **extra: Any) -> Optional[Dict[str, Any]]:
+    months: List[str] = []
+    for p in periods or (period,):
+        months += [m for m in period_months(p) if m not in months]
+    open_ = _bk.open_months(months)
+    return month_open_section(name, period, open_, len(months), **extra) if open_ else None
+
+
+def _horizon_refusal(name: str, period: str, *periods: str, **extra: Any) -> Optional[Dict[str, Any]]:
+    """The margin horizon (the product owner, 6 Dec): a P&L period running past the last month with an inventory
+    adjustment gives no figure, the months named and the horizon offered."""
+    months: List[str] = []
+    for p in periods or (period,):
+        months += [m for m in period_months(p) if m not in months]
+    beyond = _bk.beyond_horizon(months)
+    if not beyond:
+        return None
+    horizon = _bk.inventory_horizon(int(beyond[0][:4]))
+    return section(name, period, notes=[_bk.not_adjusted_note(beyond, horizon), _bk.offer_note(horizon)],
+                   complete=False, refused="not_adjusted", horizon=horizon, offer=_bk.offer_period(horizon), **extra)
+
+
+def _pnl_refusal(name: str, period: str, *periods: str, **extra: Any) -> Optional[Dict[str, Any]]:
+    """An open month first (D7), then the margin horizon."""
+    return _open_refusal(name, period, *periods, **extra) or _horizon_refusal(name, period, *periods, **extra)
+
+
+def _last_closed_in_year(year: int) -> Optional[str]:
+    p = _bk.last_closed_month(f"{year}-12")
+    return p if p and int(p[:4]) == year else None
 
 
 # --------------------------------------------------------------------------------------------
@@ -193,6 +285,9 @@ def _missing(d: Dict[str, Any]) -> List[str]:
 
 
 def t_pnl_month(period: str) -> Dict[str, Any]:
+    refusal = _pnl_refusal("pnl_month", period)
+    if refusal:
+        return refusal
     d = _b().period_pnl(period)
     return section("pnl_month", period, slots_=_pnl_slots(d, period), notes=_pnl_notes(d, monthly=True),
                    missing=_missing(d), complete=bool(d.get("has_data")) and bool(d.get("complete")))
@@ -206,6 +301,9 @@ def _quarter(qkey: str) -> Optional[Dict[str, Any]]:
 
 
 def t_pnl_quarter(quarter: str) -> Dict[str, Any]:
+    refusal = _pnl_refusal("pnl_quarter", quarter)
+    if refusal:
+        return refusal
     q = _quarter(quarter)
     if q is None:
         return section("pnl_quarter", quarter, slots_=_pnl_slots({"has_data": False}, quarter),
@@ -235,6 +333,12 @@ def _ytd(period: str) -> Tuple[Dict[str, Any], List[str]]:
         left_out = sorted(incomplete - {m["period_key"] for m in ytd.get("months") or []})
         if left_out:
             notes.append(N_YTD_GAP.format(months=", ".join(slots.period_label(p) for p in left_out)))
+        horizon = _bk.inventory_horizon(year)
+        kept = [m["period_key"] for m in ytd.get("months") or []]
+        if horizon and kept and kept[-1] > horizon:
+            past = [p for p in kept if p > horizon]
+            ytd = _b().ytd_pnl(year, horizon)
+            notes.append(N_YTD_HORIZON.format(months=", ".join(slots.period_label(p) for p in past)))
     months = ytd.get("months") or []
     ytd = dict(ytd, has_data=bool(months))
     if months:
@@ -244,8 +348,22 @@ def _ytd(period: str) -> Tuple[Dict[str, Any], List[str]]:
     return ytd, notes
 
 
+def _resolved(period: str, months) -> str:
+    """the product owner, 6 Dec 2026: "the year stops for Anna at the last completed month, for Lorenzo at the last inventory
+    adjustment month". A year to date with no month is keyed by the month it stops at, so the key and its period
+    text ("gen–set 2026") say where it stops, and a screen can show the same figure."""
+    if re.fullmatch(r"\d{4}-YTD", period) and months:
+        last = months[-1] if isinstance(months[-1], str) else months[-1]["period_key"]
+        return f"{period[:4]}-YTD-{last[5:7]}"
+    return period
+
+
 def t_pnl_ytd(period: str) -> Dict[str, Any]:
+    refusal = _pnl_refusal("pnl_ytd", period)
+    if refusal:
+        return refusal
     ytd, notes = _ytd(period)
+    period = _resolved(period, ytd.get("months") or [])
     missing = sorted({source_name(s) for _, srcs in ytd.get("incomplete_periods") or [] for s in srcs})
     return section("pnl_ytd", period, slots_=_pnl_slots(ytd, period), notes=notes + _pnl_notes(ytd, monthly=False),
                    missing=missing, complete=bool(ytd.get("has_data")) and bool(ytd.get("complete")),
@@ -267,6 +385,9 @@ def t_compare_periods(period: str, against: Optional[str] = None) -> Dict[str, A
         return {"error": {"code": "INVALID_CALL", "tool": "compare_periods",
                           "detail": "si confrontano due mesi oppure due trimestri",
                           "hint": "Usi due periodi dello stesso tipo."}}
+    refusal = _pnl_refusal("compare_periods", period, period, against, against=against)
+    if refusal:
+        return refusal
     a, b = _period_pnl(period), _period_pnl(against)
     sa, sb = _pnl_slots(a, period), _pnl_slots(b, against)
     out = {**sa, **sb}
@@ -289,6 +410,9 @@ def t_compare_periods(period: str, against: Optional[str] = None) -> Dict[str, A
 def t_segment_margin(upto_period: str) -> Dict[str, Any]:
     year = int(upto_period[:4])
     period = f"{year}-YTD-{upto_period[5:7]}"
+    refusal = _pnl_refusal("segment_margin", period)
+    if refusal:
+        return refusal
     d = _b().segment_margin(year, upto_period)
     totals = d.get("totals") or {}
     out: Dict[str, Any] = {}
@@ -396,8 +520,13 @@ def t_contributions(period: str) -> Dict[str, Any]:
 
 
 def t_out_of_ebit(period: str) -> Dict[str, Any]:
+    refusal = _open_refusal("out_of_ebit", period)
+    if refusal:
+        return refusal
     year = int(period[:4])
-    through = f"{year}-{period[-2:]}" if len(period) > 8 else None
+    through = f"{year}-{period[-2:]}" if len(period) > 8 else _last_closed_in_year(year)
+    if through:
+        period = _resolved(period, [through])
     d = _b().non_operating_summary(year, through)
     out = {slots.make_key(name, period): d.get(code) for name, code in
            (("out.capex", "CAPEX"), ("out.ric_plur", "RIC_PLUR"), ("out.altri", "ALTRI"), ("out.altri_ric", "ALTRI_RIC"))}
@@ -405,7 +534,11 @@ def t_out_of_ebit(period: str) -> Dict[str, Any]:
 
 
 def t_break_even(period: str) -> Dict[str, Any]:
+    refusal = _pnl_refusal("break_even", period)
+    if refusal:
+        return refusal
     ytd, notes = _ytd(period)
+    period = _resolved(period, ytd.get("months") or [])
     be = _b().break_even(ytd)
     out = {slots.make_key("be.revenue_break_even", period, "cumulative"): None,
            slots.make_key("be.revenue_break_even", period, "last"): None}
@@ -529,6 +662,9 @@ def centro_codes() -> Dict[str, str]:
 def t_centro_revenue(upto_period: str) -> Dict[str, Any]:
     year = int(upto_period[:4])
     period = f"{year}-YTD-{upto_period[5:7]}"
+    refusal = _open_refusal("centro_revenue", period)
+    if refusal:
+        return refusal
     d = _b().centro_revenue(year, upto_period)
     notes = [N_CENTRO_REVENUE_ONLY]
     if not d.get("has_data"):
@@ -552,6 +688,9 @@ def t_centro_revenue(upto_period: str) -> Dict[str, Any]:
 
 def t_fatturato(period: str) -> Dict[str, Any]:
     """A month, or the year to date: `YYYY-YTD-MM` to that month, `YYYY-YTD` every month in the registers."""
+    refusal = _open_refusal("fatturato", period)
+    if refusal:
+        return refusal
     year = int(period[:4])
     df = _b().invoiced_totals(year)
     kind = slots.period_kind(period)
@@ -560,6 +699,11 @@ def t_fatturato(period: str) -> Dict[str, Any]:
             df = df[df["period_key"] == period]
         elif len(period) > 8:
             df = df[df["period_key"] <= f"{year}-{period[-2:]}"]
+        else:                                          # YYYY-YTD alone: to the last closed month
+            last = _last_closed_in_year(year)
+            df = df[df["period_key"] <= last] if last else df.iloc[0:0]
+            if last:
+                period = _resolved(period, [last])
     out = {slots.make_key("fatt.emesse", period): None, slots.make_key("fatt.ricevute", period): None}
     notes = [N_FATTURATO]
     months: List[str] = []
@@ -685,6 +829,10 @@ def t_explain_figure(key: str) -> Dict[str, Any]:
     """Where a figure of the month comes from: which feeds wrote it, and when each was loaded."""
     k = slots.parse_key(key)
     name, period = k.measure.name, k.period
+    if not k.delta and slots.is_period(period):
+        refusal = _pnl_refusal("explain_figure", period, key=key, explained=False)
+        if refusal:
+            return refusal
     if k.delta or slots.period_kind(period) != "month" or (name not in EXPLAIN and name not in EXPLAIN_COMPONENTS
                                                            and name != "pnl.dep"):
         return section("explain_figure", period, notes=[N_EXPLAIN_SCOPE], key=key, explained=False)
@@ -796,11 +944,19 @@ NOT_BUILT = {
 
 
 def toolbox(capabilities=None) -> Toolbox:
-    """Every tool that is built: the engine's and Giulia's."""
-    return Toolbox(list(ENGINE_TOOLS) + _guide.tools(capabilities))
+    """Every tool that is built: the engine's and Giulia's, and Anna's where the sales module is on."""
+    from . import sales as _sales
+    extra = list(_sales.SALES_TOOLS) if _personas.has_sales(capabilities) else []
+    return Toolbox(list(ENGINE_TOOLS) + extra + _guide.tools(capabilities))
 
 
 def toolbox_for(persona: str, screen: str, capabilities=None) -> Toolbox:
     """The tools of one persona on one screen: the contract's set, limited to what is built."""
     box = toolbox(capabilities)
     return box.subset(_personas.tool_names(persona, screen, box.names()))
+
+
+def toolbox_for_tenant(capabilities=None):
+    """A `toolbox_for(persona, screen)` bound to a tenant's modules, for `loop.Conversation`."""
+    caps = tuple(capabilities or ())
+    return lambda persona, screen: toolbox_for(persona, screen, caps)

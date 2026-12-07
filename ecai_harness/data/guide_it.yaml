@@ -12,6 +12,8 @@
 #   optional     true = presented AS AN OPTION, whether or not the tenant has it
 #   capability   the entry of the capability registry that says whether the tenant has it
 #   status       "in preparazione" = not built yet: presented as being prepared, not as working
+#   requires     the section exists ONLY for a tenant with that capability (6 Dec 2026, Anna): hidden
+#                otherwise, so a tenant without the module sees no change
 version: 1
 
 sections:
@@ -80,3 +82,27 @@ sections:
     text: >
       Lorenzo è l'analista: aiuta a estrarre i dati e a leggere margini e redditività, per segmento
       e per l'azienda nel suo insieme.
+
+  # ---- the sales module (the product owner, 6 Dec 2026): only for a tenant that has it --------------------------
+  # Shown only with capability "sales" so that a tenant without it (the private client, ACME) sees no change. Naming
+  # the Vendite module AS AN OPTION to every tenant, like Budget, is a separate step: it changes what Giulia
+  # sees in the guide probes, so it waits for the Leonardo comparison (or the product owner's word before the freeze).
+  modulo.vendite:
+    title: "Il modulo Vendite"
+    module: "Vendite"
+    optional: true
+    capability: sales
+    requires: sales
+    text: >
+      Come opzione, il modulo Vendite segue il fatturato per cliente e per linea di prodotto: l'andamento delle
+      vendite rispetto all'anno precedente, i clienti principali e il loro peso, i clienti target
+      rispetto al budget e il margine di contribuzione stimato per cliente, ricavato dal mix di
+      linee che acquista. È una stima, e viene sempre chiamata così.
+
+  colleghi.anna:
+    title: "Anna: i clienti e le vendite"
+    requires: sales
+    text: >
+      Anna è l'assistente per le vendite: aiuta a leggere i ricavi per mese, per linea e per cliente,
+      i clienti principali, l'andamento dei clienti target e il margine stimato per cliente. Risponde
+      sui mesi chiusi; i margini arrivano fino all'ultimo mese con le rimanenze rettificate.

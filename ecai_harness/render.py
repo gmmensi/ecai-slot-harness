@@ -75,6 +75,32 @@ def format_value(value: float, unit: str) -> str:
     raise ValueError(f"unità sconosciuta: {unit!r}")
 
 
+def format_slot(raw: str, value: Any) -> str:
+    """A figure's value exactly as the chat prints it: a dash when not measured, sign first for a change. For a
+    screen that must show the same text as the answer (asked by the UX session, 6 Dec 2026)."""
+    if value is None:
+        return DASH
+    key = slots.parse_key(raw)
+    if key.delta or key.measure.name in SIGNED_MEASURES:
+        return format_delta(value, key.unit)
+    return format_value(value, key.unit)
+
+
+# Measures that ARE changes though not .delta_* keys: a gap to budget, a change on the year before (6 Dec 2026).
+SIGNED_MEASURES = frozenset({"cli.gap", "cli.gap_pct", "cli.delta_pct", "tgt.gap", "tgt.gap_pct",
+                             "tgt.group_gap", "tgt.group_gap_pct"})
+
+
+def format_delta(value: float, unit: str) -> str:
+    """A CHANGE begins with its sign, never with the euro (the v2.25 lesson: "€ -831.307" read as a gain):
+    "+€ 12.000", "-€ 98.317", "+5,2%". Zero has no sign. Found by the UX session on 6 Dec 2026."""
+    v = float(value)
+    if unit == "pp":
+        return format_value(v, unit)
+    sign = "+" if v > 0 else ("-" if v < 0 else "")
+    return sign + format_value(abs(v), unit)
+
+
 _UNITS_IT = ("zero", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci",
              "undici", "dodici", "tredici", "quattordici", "quindici", "sedici", "diciassette",
              "diciotto", "diciannove")
@@ -204,7 +230,7 @@ def _slot_chip(raw: str, fetched: Mapping[str, Any]) -> Chip:
         return Chip(raw=raw, kind="slot", status="null",
                     text=f"[{_head(key.label, key.period_text, '')}: {DASH} ({NOT_MEASURED})]",
                     label=key.label, period=key.period_text, basis=key.basis, unit=key.unit)
-    shown = format_value(value, key.unit)
+    shown = format_slot(raw, value)
     period_spoken = spoken_period(key.period) if not key.compare_to else key.period_text
     name_spoken = key.label.lower().replace(" %", " in percentuale").replace("δ ", "variazione di ")
     return Chip(raw=raw, kind="slot", status="ok",

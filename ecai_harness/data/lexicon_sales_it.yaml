@@ -1,0 +1,62 @@
+# lexicon_sales_it.yaml - the words of the SALES module (capability "sales"), laid OVER lexicon_it.yaml.
+#
+# Loaded only for a tenant with the sales side (ACME_BETA; docs/hackathon/ACME_BETA_DESIGN_20261206.md). A
+# concept here replaces the base concept of the same name; the others are added. Same grammar as the base file.
+# Anna is the persona of every concept here (D3, the product owner 6 Dec).
+version: 1
+
+concepts:
+  # With the sales side the margin per customer is no longer "not tracked": it is ESTIMATED from the mix
+  # of lines the customer buys (D4, the product owner 6 Dec), and its measure is cli.mdc_est, never seg.mdc.
+  customer_margin:
+    label: "MdC stimato per cliente"
+    persona: anna
+    all_of: [[cliente, clienti], [margine, margini, mdc, marginalita, guadagno, guadagnato, redditizi,
+                                  redditizio, profittevoli, profittevole]]
+    replaces: [margin]
+    # The estimate IS revenue by line times the line's margin %: the customer's revenue beside it is part of the
+    # answer, not another measure (6 Dec 2026: on gemma4 20 right answers were replaced for citing cli.vp).
+    allows: [customer_margin, revenue_earned]
+  sales_budget:
+    label: "budget del cliente"
+    persona: anna
+    all_of: [[cliente, clienti], [budget, previsto, previsione, piano, scostamento, scostamenti]]
+  sales_target:
+    label: "clienti target"
+    persona: anna
+    words: [target, clienti target, cliente target, obiettivo, obiettivi, potenziale, prospect]
+  sales_customers:
+    label: "clienti"
+    persona: anna
+    words: [clienti nuovi, nuovi clienti, clienti persi, cliente perso, clienti in calo, clienti attivi,
+            quanti clienti, concentrazione, primi clienti, top clienti, migliori clienti, principali clienti,
+            clienti principali, clienti migliori, maggiori clienti, clienti più importanti]
+    # "I primi tre clienti per fatturato" is a ranking of customers: the number of active customers beside it is
+    # part of the answer (the product owner, 6 Dec 2026, Anna's second run: twice the whole answer was replaced for it).
+    all_of: [[primi, top], [clienti]]
+    allows: [sales_customers, revenue_earned]
+  # the product owner, 6 Dec: with the sales module Anna owns the top line, every revenue question on any basis; Lorenzo
+  # keeps everything from the margin down. Same words and readings as the base file, persona changed only.
+  revenue_earned:
+    label: "ricavi"
+    persona: anna
+    words: [ricavi, ricavo, valore della produzione, vp, vendite, venduto]
+  revenue_invoiced:
+    label: "fatturato emesso"
+    persona: anna
+    words: [fatture emesse, fatturato emesso]
+  fatturato:
+    label: "fatturato"
+    persona: anna
+    words: [fatturato, fatturati, fatturare, fatturazione]
+    allows: [revenue_invoiced, revenue_earned]
+  # "Andamento" alone is the whole period (overview, Lorenzo); "andamento delle vendite / del fatturato / dei
+  # clienti / delle linee" is the top line, Anna's (the product owner's questions of 6 Dec). This replaces overview there.
+  sales_overview:
+    label: "andamento delle vendite"
+    persona: anna
+    all_of: [[andamento, come sta andando, come stanno andando, come va, come vanno, sintesi, quadro, riepilogo,
+              panoramica],
+             [vendite, venduto, fatturato, fatturati, ricavi, ricavo, cliente, clienti, linea, linee]]
+    replaces: [overview]
+    allows: [revenue_earned, revenue_invoiced, sales_customers, sales_target, sales_budget]

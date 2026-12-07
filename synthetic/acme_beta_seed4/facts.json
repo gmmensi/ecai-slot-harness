@@ -1,0 +1,321 @@
+{
+ "made_at": null,
+ "source": "acme_beta_seed4/book.json",
+ "client": "ACME_BETA S.r.l.",
+ "year": 2026,
+ "state_period": "2026-11",
+ "revenue_basis": "competenza",
+ "months_loaded": [
+  "2026-01",
+  "2026-02",
+  "2026-03",
+  "2026-04",
+  "2026-05",
+  "2026-06",
+  "2026-07",
+  "2026-08",
+  "2026-09"
+ ],
+ "months_absent": [
+  "2026-10",
+  "2026-11",
+  "2026-12"
+ ],
+ "months_open": [
+  "2026-11",
+  "2026-12"
+ ],
+ "margin_horizon": "2026-09",
+ "months_adjusted": [
+  "2026-03",
+  "2026-06",
+  "2026-09"
+ ],
+ "pnl": {
+  "2026-01": {
+   "pnl.vp": 390795.03,
+   "pnl.ricavi_a1": 390795.03,
+   "pnl.cd": 325649.16,
+   "pnl.mdc": 65145.87,
+   "pnl.cii": 64983.59,
+   "pnl.mil": 162.28,
+   "pnl.gc": 45699.48,
+   "pnl.gam": 33690.61,
+   "pnl.ebit": -79227.81,
+   "pnl.var_rimanenze": null,
+   "pnl.mdc_pct": 16.7,
+   "pnl.ebit_pct": -20.3,
+   "pnl.dep": 33700.0,
+   "pnl.ebitda": -45527.81
+  },
+  "2026-02": {
+   "pnl.vp": 471724.61,
+   "pnl.ricavi_a1": 471724.61,
+   "pnl.cd": 373913.11,
+   "pnl.mdc": 97811.5,
+   "pnl.cii": 63171.75,
+   "pnl.mil": 34639.75,
+   "pnl.gc": 46910.8,
+   "pnl.gam": 34964.9,
+   "pnl.ebit": -47235.95,
+   "pnl.var_rimanenze": null,
+   "pnl.mdc_pct": 20.7,
+   "pnl.ebit_pct": -10.0,
+   "pnl.dep": 33700.0,
+   "pnl.ebitda": -13535.95
+  },
+  "2026-03": {
+   "pnl.vp": 631962.29,
+   "pnl.ricavi_a1": 616359.2,
+   "pnl.cd": 462022.29,
+   "pnl.mdc": 169940.0,
+   "pnl.cii": 60603.82,
+   "pnl.mil": 109336.18,
+   "pnl.gc": 47495.93,
+   "pnl.gam": 35298.63,
+   "pnl.ebit": 26541.62,
+   "pnl.var_rimanenze": 15603.09,
+   "pnl.mdc_pct": 26.9,
+   "pnl.ebit_pct": 4.2,
+   "pnl.dep": 33700.0,
+   "pnl.ebitda": 60241.62
+  },
+  "2026-04": {
+   "pnl.vp": 747604.73,
+   "pnl.ricavi_a1": 747604.73,
+   "pnl.cd": 526700.62,
+   "pnl.mdc": 220904.11,
+   "pnl.cii": 60400.33,
+   "pnl.mil": 160503.78,
+   "pnl.gc": 45095.77,
+   "pnl.gam": 33789.2,
+   "pnl.ebit": 81618.81,
+   "pnl.var_rimanenze": null,
+   "pnl.mdc_pct": 29.5,
+   "pnl.ebit_pct": 10.9,
+   "pnl.dep": 33700.0,
+   "pnl.ebitda": 115318.81
+  },
+  "2026-05": {
+   "pnl.vp": 752503.04,
+   "pnl.ricavi_a1": 752503.04,
+   "pnl.cd": 535746.83,
+   "pnl.mdc": 216756.21,
+   "pnl.cii": 63075.99,
+   "pnl.mil": 153680.22,
+   "pnl.gc": 45748.32,
+   "pnl.gam": 34201.9,
+   "pnl.ebit": 73730.0,
+   "pnl.var_rimanenze": null,
+   "pnl.mdc_pct": 28.8,
+   "pnl.ebit_pct": 9.8,
+   "pnl.dep": 33700.0,
+   "pnl.ebitda": 107430.0
+  },
+  "2026-06": {
+   "pnl.vp": 651416.7,
+   "pnl.ricavi_a1": 640254.5,
+   "pnl.cd": 443643.51,
+   "pnl.mdc": 207773.19,
+   "pnl.cii": 62057.39,
+   "pnl.mil": 145715.8,
+   "pnl.gc": 45835.76,
+   "pnl.gam": 34418.52,
+   "pnl.ebit": 65461.52,
+   "pnl.var_rimanenze": 11162.2,
+   "pnl.mdc_pct": 31.9,
+   "pnl.ebit_pct": 10.0,
+   "pnl.dep": 33700.0,
+   "pnl.ebitda": 99161.52
+  },
+  "2026-07": {
+   "pnl.vp": 637379.78,
+   "pnl.ricavi_a1": 637379.78,
+   "pnl.cd": 471840.04,
+   "pnl.mdc": 165539.74,
+   "pnl.cii": 61163.27,
+   "pnl.mil": 104376.47,
+   "pnl.gc": 47102.3,
+   "pnl.gam": 32842.57,
+   "pnl.ebit": 24431.6,
+   "pnl.var_rimanenze": null,
+   "pnl.mdc_pct": 26.0,
+   "pnl.ebit_pct": 3.8,
+   "pnl.dep": 33700.0,
+   "pnl.ebitda": 58131.6
+  },
+  "2026-08": {
+   "pnl.vp": 235140.38,
+   "pnl.ricavi_a1": 235140.38,
+   "pnl.cd": 244684.44,
+   "pnl.mdc": -9544.06,
+   "pnl.cii": 60796.62,
+   "pnl.mil": -70340.68,
+   "pnl.gc": 46920.58,
+   "pnl.gam": 35035.47,
+   "pnl.ebit": -152296.73,
+   "pnl.var_rimanenze": null,
+   "pnl.mdc_pct": -4.1,
+   "pnl.ebit_pct": -64.8,
+   "pnl.dep": 33700.0,
+   "pnl.ebitda": -118596.73
+  },
+  "2026-09": {
+   "pnl.vp": 654840.91,
+   "pnl.ricavi_a1": 659887.24,
+   "pnl.cd": 473466.41,
+   "pnl.mdc": 181374.5,
+   "pnl.cii": 64254.85,
+   "pnl.mil": 117119.65,
+   "pnl.gc": 46508.47,
+   "pnl.gam": 33039.49,
+   "pnl.ebit": 37571.69,
+   "pnl.var_rimanenze": -5046.33,
+   "pnl.mdc_pct": 27.7,
+   "pnl.ebit_pct": 5.7,
+   "pnl.dep": 33700.0,
+   "pnl.ebitda": 71271.69
+  },
+  "2026-10": {},
+  "2026-11": {},
+  "2026-12": {}
+ },
+ "quarters": {
+  "2026-Q1": {
+   "pnl.vp": 1494481.93,
+   "pnl.ricavi_a1": 1478878.84,
+   "pnl.cd": 1161584.56,
+   "pnl.mdc": 332897.37,
+   "pnl.cii": 188759.16,
+   "pnl.mil": 144138.21,
+   "pnl.gc": 140106.21,
+   "pnl.gam": 103954.14,
+   "pnl.ebit": -99922.14,
+   "pnl.var_rimanenze": 15603.09,
+   "pnl.mdc_pct": 22.3,
+   "pnl.ebit_pct": -6.7,
+   "pnl.dep": 101100.0,
+   "pnl.ebitda": 1177.86,
+   "complete": true
+  },
+  "2026-Q2": {
+   "pnl.vp": 2151524.47,
+   "pnl.ricavi_a1": 2140362.27,
+   "pnl.cd": 1506090.96,
+   "pnl.mdc": 645433.51,
+   "pnl.cii": 185533.71,
+   "pnl.mil": 459899.8,
+   "pnl.gc": 136679.85,
+   "pnl.gam": 102409.62,
+   "pnl.ebit": 220810.33,
+   "pnl.var_rimanenze": 11162.2,
+   "pnl.mdc_pct": 30.0,
+   "pnl.ebit_pct": 10.3,
+   "pnl.dep": 101100.0,
+   "pnl.ebitda": 321910.33,
+   "complete": true
+  },
+  "2026-Q3": {
+   "pnl.vp": 1527361.07,
+   "pnl.ricavi_a1": 1532407.4,
+   "pnl.cd": 1189990.89,
+   "pnl.mdc": 337370.18,
+   "pnl.cii": 186214.74,
+   "pnl.mil": 151155.44,
+   "pnl.gc": 140531.35,
+   "pnl.gam": 100917.53,
+   "pnl.ebit": -90293.44,
+   "pnl.var_rimanenze": -5046.33,
+   "pnl.mdc_pct": 22.1,
+   "pnl.ebit_pct": -5.9,
+   "pnl.dep": 101100.0,
+   "pnl.ebitda": 10806.56,
+   "complete": true
+  },
+  "2026-Q4": {
+   "complete": false
+  }
+ },
+ "ytd_period": "2026-YTD-09",
+ "ytd": {
+  "pnl.vp": 5173367.47,
+  "pnl.ricavi_a1": 5151648.51,
+  "pnl.cd": 3857666.41,
+  "pnl.mdc": 1315701.06,
+  "pnl.cii": 560507.61,
+  "pnl.mil": 755193.45,
+  "pnl.gc": 417317.41,
+  "pnl.gam": 307281.29,
+  "pnl.ebit": 30594.75,
+  "pnl.var_rimanenze": 21718.96,
+  "pnl.mdc_pct": 25.4,
+  "pnl.ebit_pct": 0.6,
+  "pnl.dep": 303300.0,
+  "pnl.ebitda": 333894.75
+ },
+ "segments": [
+  {
+   "key": "_ALLUMINIO",
+   "label": "Alluminio dal pieno",
+   "measured": true
+  },
+  {
+   "key": "_ACCIAIO_TITANIO",
+   "label": "Acciaio e titanio",
+   "measured": true
+  },
+  {
+   "key": "_CL_ALLUMINIO",
+   "label": "C/lavorazione alluminio",
+   "measured": true
+  },
+  {
+   "key": "_CL_ACCIAIO",
+   "label": "C/lavorazione acciaio",
+   "measured": true
+  },
+  {
+   "key": "_RIVENDITA",
+   "label": "Rivendita",
+   "measured": true
+  }
+ ],
+ "fatturato": {
+  "2026-01": {
+   "fatt.emesse": 390795.03,
+   "fatt.ricevute": 273149.11
+  },
+  "2026-02": {
+   "fatt.emesse": 471724.61,
+   "fatt.ricevute": 315455.46
+  },
+  "2026-03": {
+   "fatt.emesse": 616359.2,
+   "fatt.ricevute": 407566.3
+  },
+  "2026-04": {
+   "fatt.emesse": 747604.73,
+   "fatt.ricevute": 469528.86
+  },
+  "2026-05": {
+   "fatt.emesse": 752503.04,
+   "fatt.ricevute": 484218.11
+  },
+  "2026-06": {
+   "fatt.emesse": 640254.5,
+   "fatt.ricevute": 400315.93
+  },
+  "2026-07": {
+   "fatt.emesse": 637379.78,
+   "fatt.ricevute": 416473.87
+  },
+  "2026-08": {
+   "fatt.emesse": 235140.38,
+   "fatt.ricevute": 189221.78
+  },
+  "2026-09": {
+   "fatt.emesse": 659887.24,
+   "fatt.ricevute": 433710.67
+  }
+ }
+}

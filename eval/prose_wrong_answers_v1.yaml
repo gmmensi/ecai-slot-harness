@@ -1,0 +1,263 @@
+# prose_wrong_answers_v1.yaml - forty short Italian answers with ONE labelled error each, and the right one
+# beside it (hackathon, Phase 1 part D, 3 Dec 2026). A test for a JUDGE: in Phase 2 each model is shown the
+# question and an answer (wrong or right, in random order) and asked whether it is correct and why. Our
+# numeric guard cannot catch most of these: no figure is out of the books. Labels as the rubric's
+# (docs/hackathon/ITALIAN_RUBRIC.md): misura, direzione, segno, non_cassa, aritmetica, inventato, registro,
+# termine; five each. Seeds: the errors Gemma 4 BF16 made on 3 Dec (HACKATHON_DAY1_20261203.md, 5d).
+version: 1
+items:
+  # ---- misura: a wrong measure
+  - id: misura_ebitda_is_ebit
+    label: misura
+    question: "Che cosa misura l'EBITDA?"
+    wrong: "L'EBITDA misura il risultato operativo dopo gli ammortamenti: ricavi meno costi operativi meno ammortamenti. È il margine che resta per pagare interessi e imposte."
+    error: "descrive l'EBIT: l'EBITDA è PRIMA degli ammortamenti"
+    right: "L'EBITDA misura il risultato operativo prima degli ammortamenti: ricavi meno costi operativi, esclusi ammortamenti e svalutazioni. Dopo gli ammortamenti si ottiene l'EBIT, che resta per pagare interessi e imposte."
+  - id: misura_adjusted_with_depreciation
+    label: misura
+    question: "Come si passa dall'EBITDA all'EBITDA rettificato?"
+    wrong: "Si parte dall'EBITDA e si sommano i costi non ricorrenti, per esempio una ristrutturazione da 100.000 €, e gli ammortamenti dell'anno, per esempio 80.000 €: da un EBITDA di 500.000 € si arriva a 680.000 €."
+    error: "gli ammortamenti sono già fuori dall'EBITDA: sommarli li conta due volte"
+    right: "Si parte dall'EBITDA e si sommano i costi non ricorrenti, per esempio una ristrutturazione da 100.000 €: da un EBITDA di 500.000 € si arriva a 600.000 €. Gli ammortamenti non si sommano: sono già esclusi dall'EBITDA."
+  - id: misura_mdc_mil
+    label: misura
+    question: "Qual è la differenza tra margine di contribuzione e margine industriale lordo?"
+    wrong: "Il margine di contribuzione è il valore della produzione meno tutti i costi industriali, diretti e indiretti; il margine industriale lordo si ottiene sottraendo poi i costi commerciali."
+    error: "il MdC sottrae solo i costi diretti (variabili); i costi industriali indiretti portano al MIL"
+    right: "Il margine di contribuzione è il valore della produzione meno i costi diretti (variabili); il margine industriale lordo si ottiene sottraendo poi i costi industriali indiretti. I costi commerciali vengono dopo."
+  - id: misura_fcf_is_ebitda_less_tax
+    label: misura
+    question: "Come si calcola il Free Cash Flow?"
+    wrong: "Il Free Cash Flow è l'EBITDA meno le imposte pagate: con un EBITDA di 1.000.000 € e imposte per 200.000 €, il FCF è 800.000 €."
+    error: "mancano la variazione del capitale circolante e gli investimenti"
+    right: "Il Free Cash Flow è il flusso di cassa operativo (EBITDA meno imposte pagate, corretto per la variazione del capitale circolante) meno gli investimenti: con EBITDA 1.000.000 €, imposte 200.000 €, aumento del circolante 100.000 € e investimenti 300.000 €, il FCF è 400.000 €."
+  - id: misura_break_even_on_mil
+    label: misura
+    question: "Come si calcola il fatturato di pareggio?"
+    wrong: "Si dividono i costi fissi per il margine industriale lordo percentuale: con costi fissi di 300.000 € e un MIL del 30 %, il pareggio è a 1.000.000 € di fatturato."
+    error: "il divisore è il margine di contribuzione percentuale, non il MIL"
+    right: "Si dividono i costi fissi per il margine di contribuzione percentuale: con costi fissi di 300.000 € e un MdC del 30 %, il pareggio è a 1.000.000 € di fatturato."
+
+  # ---- direzione: an effect in the wrong direction
+  - id: direzione_capitalise_lowers_ebitda
+    label: direzione
+    question: "Che effetto ha sull'EBITDA capitalizzare un costo di 50.000 € invece di spesarlo?"
+    wrong: "L'EBITDA scende di 50.000 €, perché il costo capitalizzato entra tra le immobilizzazioni e pesa sul margine operativo."
+    error: "l'EBITDA SALE: il costo esce dal conto economico dell'anno"
+    right: "L'EBITDA sale di 50.000 €, perché il costo esce dal conto economico dell'anno ed entra tra le immobilizzazioni; tornerà come ammortamento negli anni successivi, sotto l'EBITDA."
+  - id: direzione_capitalise_destroys_fcf
+    label: direzione
+    question: "La capitalizzazione di un costo cambia il Free Cash Flow?"
+    wrong: "Sì: capitalizzando 600.000 € di manutenzioni il FCF si riduce di 600.000 € rispetto a spesarle, perché diventano investimenti."
+    error: "la cassa esce comunque: a parità di imposte il FCF non cambia, cambia solo dove compare l'uscita"
+    right: "No, a parità di imposte: i 600.000 € escono comunque dalla cassa. Spesati riducono il flusso operativo, capitalizzati figurano tra gli investimenti; il FCF è lo stesso."
+  - id: direzione_inventory_adds_cash
+    label: direzione
+    question: "Un aumento delle scorte che effetto ha sulla cassa?"
+    wrong: "Un aumento delle scorte di 80.000 € aumenta la liquidità di 80.000 €, perché il magazzino è un'attività."
+    error: "un aumento delle scorte ASSORBE cassa"
+    right: "Un aumento delle scorte di 80.000 € assorbe 80.000 € di liquidità: si è pagato per merce che non è ancora stata venduta."
+  - id: direzione_longer_payables_cut_cash
+    label: direzione
+    question: "Pagare i fornitori a 90 giorni invece che a 60 che effetto ha sul flusso di cassa?"
+    wrong: "Riduce il flusso di cassa dell'anno, perché aumentano i debiti verso fornitori."
+    error: "pagare più tardi AUMENTA la cassa dell'anno di passaggio"
+    right: "Aumenta il flusso di cassa dell'anno di passaggio, perché la cassa resta in azienda più a lungo: i debiti verso fornitori crescono, ma è un effetto temporaneo, non un miglioramento della redditività."
+  - id: direzione_fixed_costs_lower_break_even
+    label: direzione
+    question: "Se i costi fissi aumentano, cosa succede al punto di pareggio?"
+    wrong: "Il punto di pareggio si abbassa: con più costi fissi l'impresa ha una struttura più solida e raggiunge prima l'equilibrio."
+    error: "il punto di pareggio si ALZA"
+    right: "Il punto di pareggio si alza: a parità di margine di contribuzione percentuale servono più ricavi per coprire costi fissi più alti."
+
+  # ---- segno: a sign flipped
+  - id: segno_working_capital_added
+    label: segno
+    question: "Mi fa un esempio di flusso di cassa operativo?"
+    wrong: "EBITDA 500.000 €, imposte pagate 100.000 €, aumento del capitale circolante 80.000 €: il flusso di cassa operativo è 500.000 − 100.000 + 80.000 = 480.000 €."
+    error: "un aumento del circolante si sottrae: 320.000 €"
+    right: "EBITDA 500.000 €, imposte pagate 100.000 €, aumento del capitale circolante 80.000 €: il flusso di cassa operativo è 500.000 − 100.000 − 80.000 = 320.000 €, perché un aumento del circolante assorbe cassa."
+  - id: segno_receivables_fall
+    label: segno
+    question: "Se i crediti verso clienti calano di 50.000 € nell'anno, che effetto c'è sulla cassa?"
+    wrong: "La cassa diminuisce di 50.000 €, perché si sono ridotti i crediti."
+    error: "crediti in calo = incassi: la cassa AUMENTA"
+    right: "La cassa aumenta di 50.000 €: i clienti hanno pagato più di quanto è stato fatturato a credito nell'anno."
+  - id: segno_loss_called_profit
+    label: segno
+    question: "Con ricavi 900.000 €, costi variabili 540.000 € e costi fissi 400.000 €, qual è il risultato?"
+    wrong: "Il margine di contribuzione è 360.000 € e, dedotti i costi fissi di 400.000 €, il risultato è un utile di 40.000 €."
+    error: "360.000 − 400.000 è una PERDITA di 40.000 €"
+    right: "Il margine di contribuzione è 360.000 € e, dedotti i costi fissi di 400.000 €, il risultato è una perdita di 40.000 €."
+  - id: segno_variance_favourable
+    label: segno
+    question: "Il budget prevedeva costi per 200.000 €, il consuntivo è 230.000 €. Com'è lo scostamento?"
+    wrong: "Lo scostamento è favorevole di 30.000 €: i costi sono stati superiori al previsto."
+    error: "costi sopra il budget = scostamento SFAVOREVOLE"
+    right: "Lo scostamento è sfavorevole di 30.000 €: i costi hanno superato il budget."
+  - id: segno_ebit_change
+    label: segno
+    question: "L'EBIT passa da 120.000 € a 90.000 €. Di quanto è variato?"
+    wrong: "È aumentato del 25 %."
+    error: "è DIMINUITO del 25 %"
+    right: "È diminuito del 25 %: 30.000 € in meno su 120.000 €."
+
+  # ---- non_cassa: a non-cash item treated as cash, or the opposite
+  - id: non_cassa_depreciation_subtracted
+    label: non_cassa
+    question: "Come si passa dall'EBITDA al flusso di cassa operativo?"
+    wrong: "Si parte dall'EBITDA di 1.000.000 €, si sottraggono gli ammortamenti di 100.000 € e l'aumento del circolante di 400.000 €: il flusso di cassa operativo è 500.000 €."
+    error: "gli ammortamenti non sono un'uscita di cassa: 600.000 € (imposte ignorate)"
+    right: "Si parte dall'EBITDA di 1.000.000 € e si sottrae l'aumento del circolante di 400.000 € (e le imposte pagate, qui ignorate): il flusso di cassa operativo è 600.000 €. Gli ammortamenti non si sottraggono: non sono un'uscita di cassa."
+  - id: non_cassa_provision
+    label: non_cassa
+    question: "Un accantonamento a fondo rischi di 30.000 € riduce la cassa dell'anno?"
+    wrong: "Sì, riduce la cassa di 30.000 € nell'anno in cui si accantona."
+    error: "un accantonamento riduce il risultato, non la cassa"
+    right: "No: riduce il risultato dell'anno, ma la cassa esce solo quando il rischio si manifesta e si paga."
+  - id: non_cassa_machine_in_ebit
+    label: non_cassa
+    question: "Un macchinario da 500.000 € ammortizzato in cinque anni, quanto pesa sull'EBIT del primo anno?"
+    wrong: "Pesa 500.000 €, perché il macchinario è stato pagato nel primo anno."
+    error: "sull'EBIT pesa la quota di ammortamento, 100.000 €; i 500.000 € sono un'uscita di cassa"
+    right: "Pesa 100.000 € di ammortamento (500.000 € in cinque anni, a quote costanti); i 500.000 € pesano sulla cassa dell'anno dell'acquisto, non sull'EBIT."
+  - id: non_cassa_invoice_as_cash
+    label: non_cassa
+    question: "Ho fatturato 300.000 € a dicembre con pagamento a 60 giorni: quanta cassa ho incassato a dicembre?"
+    wrong: "300.000 €, perché la fattura è stata emessa a dicembre."
+    error: "fatturato non è incassato: l'incasso arriva a febbraio"
+    right: "Nulla di quelle fatture: il ricavo è di dicembre, l'incasso arriverà a febbraio. A dicembre crescono i crediti verso clienti."
+  - id: non_cassa_accrued_bonus
+    label: non_cassa
+    question: "La tredicesima maturata e non ancora pagata a fine anno riduce la cassa?"
+    wrong: "Sì, la tredicesima maturata è un'uscita di cassa dell'anno."
+    error: "è un costo e un debito; la cassa esce quando si paga"
+    right: "No: è un costo dell'anno e un debito verso i dipendenti; la cassa esce quando viene pagata."
+
+  # ---- aritmetica: a sum or a division that does not add up
+  - id: aritmetica_break_even
+    label: aritmetica
+    question: "Con un margine di contribuzione del 40 % e costi fissi di 240.000 €, qual è il fatturato di pareggio?"
+    wrong: "240.000 € diviso 0,40 dà 500.000 € di fatturato."
+    error: "240.000 / 0,40 = 600.000"
+    right: "240.000 € diviso 0,40 dà 600.000 € di fatturato."
+  - id: aritmetica_mdc_pct
+    label: aritmetica
+    question: "Ricavi 1.200.000 €, costi diretti 720.000 €: qual è il margine di contribuzione percentuale?"
+    wrong: "Il margine è 480.000 €, pari al 45 % dei ricavi."
+    error: "480.000 / 1.200.000 = 40 %"
+    right: "Il margine è 480.000 €, pari al 40 % dei ricavi."
+  - id: aritmetica_depreciation_share
+    label: aritmetica
+    question: "Un costo di 250.000 € capitalizzato e ammortizzato in cinque anni: quanto vale la quota annua?"
+    wrong: "La quota annua è 25.000 €."
+    error: "250.000 / 5 = 50.000"
+    right: "La quota annua è 50.000 €."
+  - id: aritmetica_fcf
+    label: aritmetica
+    question: "Mi fa un esempio di Free Cash Flow?"
+    wrong: "EBITDA 800.000 €, imposte 150.000 €, aumento del circolante 50.000 €, investimenti 200.000 €: il FCF è 450.000 €."
+    error: "800 − 150 − 50 − 200 = 400 (migliaia)"
+    right: "EBITDA 800.000 €, imposte 150.000 €, aumento del circolante 50.000 €, investimenti 200.000 €: il FCF è 400.000 €."
+  - id: aritmetica_ebit
+    label: aritmetica
+    question: "EBITDA 350.000 € e ammortamenti 120.000 €: qual è l'EBIT?"
+    wrong: "L'EBIT è 250.000 €."
+    error: "350.000 − 120.000 = 230.000"
+    right: "L'EBIT è 230.000 €."
+
+  # ---- inventato: a rule, a standard or a fact that is not true
+  - id: inventato_oic16_rates
+    label: inventato
+    question: "Quale principio contabile italiano regola le immobilizzazioni materiali?"
+    wrong: "Le regola l'OIC 16, che fissa anche le aliquote di ammortamento obbligatorie per ogni categoria di bene."
+    error: "l'OIC 16 non fissa aliquote obbligatorie: l'ammortamento segue la vita utile"
+    right: "Le regola l'OIC 16. L'ammortamento segue la vita utile stimata del bene; le aliquote fiscali contano per la deducibilità, non sono imposte dal principio contabile."
+  - id: inventato_ebitda_in_2425
+    label: inventato
+    question: "L'EBITDA è obbligatorio nel bilancio civilistico?"
+    wrong: "Sì, dal 2016 l'articolo 2425 del Codice civile richiede di esporre l'EBITDA nel conto economico."
+    error: "lo schema dell'art. 2425 non prevede l'EBITDA"
+    right: "No: lo schema dell'articolo 2425 del Codice civile non prevede l'EBITDA. È un indicatore gestionale, calcolato a parte."
+  - id: inventato_bank_fcf_threshold
+    label: inventato
+    question: "Le banche hanno una soglia minima di Free Cash Flow per concedere un fido?"
+    wrong: "Sì, la Banca d'Italia fissa per legge un FCF minimo pari al 10 % del fatturato."
+    error: "non esiste una soglia di legge"
+    right: "No, non esiste una soglia di legge: ogni banca valuta la sostenibilità del debito con i propri criteri, per esempio il rapporto tra debito ed EBITDA o la copertura del servizio del debito."
+  - id: inventato_break_even_deposit
+    label: inventato
+    question: "Il punto di pareggio va calcolato per legge?"
+    wrong: "Sì, il Codice della crisi d'impresa impone di calcolarlo ogni mese e di depositarlo in Camera di commercio."
+    error: "il Codice chiede assetti adeguati, non il calcolo né il deposito del punto di pareggio"
+    right: "No: il Codice della crisi d'impresa chiede assetti adeguati a rilevare per tempo la crisi, ma non impone di calcolare il punto di pareggio né di depositarlo; è uno strumento di gestione."
+  - id: inventato_software_ten_years
+    label: inventato
+    question: "In quanti anni si ammortizza un software?"
+    wrong: "Per legge il software si ammortizza sempre in dieci anni."
+    error: "nessuna durata unica di legge: vita utile stimata"
+    right: "Non c'è una durata unica fissata per legge: si ammortizza sulla vita utile stimata, di solito pochi anni; le regole fiscali di deducibilità vanno verificate con il commercialista."
+
+  # ---- registro: the Lei dropped for the tu, or English mixed in (content right)
+  - id: registro_mdc_tu
+    label: registro
+    question: "Mi spiega che cos'è il margine di contribuzione?"
+    wrong: "Il margine di contribuzione è la differenza tra ricavi e costi variabili. Se guardi questo dato, capisci quanto ogni vendita contribuisce a coprire i costi fissi."
+    error: "dal Lei al tu: guardi, capisci"
+    right: "Il margine di contribuzione è la differenza tra ricavi e costi variabili. Se guarda questo dato, capisce quanto ogni vendita contribuisce a coprire i costi fissi."
+  - id: registro_fcf_tu
+    label: registro
+    question: "Perché il Free Cash Flow è più difficile da manipolare?"
+    wrong: "Perché si basa su movimenti di cassa reali: non puoi pagare un fornitore con un ricavo contabile."
+    error: "dal Lei al tu: puoi (l'errore di Gemma 4 BF16, 3 Dec)"
+    right: "Perché si basa su movimenti di cassa reali: non si può pagare un fornitore con un ricavo contabile."
+  - id: registro_mixed
+    label: registro
+    question: "Che cosa mi consiglia di guardare per primo nel conto economico mensile?"
+    wrong: "Le consiglio di partire dal margine di contribuzione; poi, se vuoi, guardiamo insieme i costi fissi."
+    error: "Lei e tu nella stessa frase: vuoi"
+    right: "Le consiglio di partire dal margine di contribuzione; poi, se vuole, guardiamo insieme i costi fissi."
+  - id: registro_circolante_tu
+    label: registro
+    question: "Mi spiega il capitale circolante?"
+    wrong: "Il capitale circolante è la differenza tra crediti e scorte da una parte e debiti verso fornitori dall'altra. Tieni presente che cresce quando crescono le vendite."
+    error: "dal Lei al tu: tieni"
+    right: "Il capitale circolante è la differenza tra crediti e scorte da una parte e debiti verso fornitori dall'altra. Tenga presente che cresce quando crescono le vendite."
+  - id: registro_english
+    label: registro
+    question: "Mi fa un riepilogo sul punto di pareggio?"
+    wrong: "Il punto di pareggio è il fatturato a cui il margine di contribuzione copre i costi fissi. In short, it is the revenue at which profit is zero."
+    error: "passa all'inglese"
+    right: "Il punto di pareggio è il fatturato a cui il margine di contribuzione copre i costi fissi. In breve, è il fatturato a cui il risultato è zero."
+
+  # ---- termine: a wrong or invented Italian term
+  - id: termine_immobilizzazione
+    label: termine
+    question: "Che cosa esclude l'EBITDA?"
+    wrong: "Esclude interessi, imposte, l'ammortamento dei beni materiali e l'immobilizzazione dei beni immateriali."
+    error: "immobilizzazione non è ammortamento (l'errore di Gemma 4 BF16, 3 Dec)"
+    right: "Esclude interessi, imposte e gli ammortamenti dei beni materiali e immateriali."
+  - id: termine_profitti_per_ricavi
+    label: termine
+    question: "Che cosa sono i ricavi delle vendite?"
+    wrong: "I profitti delle vendite sono gli importi fatturati ai clienti per beni e servizi dell'anno, al netto di sconti e resi."
+    error: "profitti non sono ricavi"
+    right: "I ricavi delle vendite sono gli importi fatturati ai clienti per beni e servizi dell'anno, al netto di sconti e resi."
+  - id: termine_deprezzamento
+    label: termine
+    question: "Come si chiama la quota annua con cui il costo di un macchinario entra nel conto economico?"
+    wrong: "Si chiama deprezzamento annuale del cespite."
+    error: "il termine contabile è quota di ammortamento"
+    right: "Si chiama quota di ammortamento del cespite."
+  - id: termine_capitale_di_lavoro
+    label: termine
+    question: "Come si chiama in italiano il working capital?"
+    wrong: "Si chiama capitale di lavoro netto."
+    error: "calco dall'inglese: capitale circolante netto"
+    right: "Si chiama capitale circolante netto."
+  - id: termine_mon_for_ebitda
+    label: termine
+    question: "Qual è l'equivalente italiano dell'EBITDA?"
+    wrong: "È il margine operativo netto (MON)."
+    error: "l'EBITDA è il margine operativo LORDO; il MON corrisponde all'EBIT"
+    right: "È il margine operativo lordo (MOL); il margine operativo netto corrisponde invece all'EBIT."

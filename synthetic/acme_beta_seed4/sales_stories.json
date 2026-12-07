@@ -1,0 +1,50 @@
+{
+ "C102": {
+  "name": "CLIENTE MOTO BETA SPA",
+  "story": "falling"
+ },
+ "C110": {
+  "name": "CLIENTE PERFORMANCE DELTA SRL",
+  "story": "credit_note"
+ },
+ "C118": {
+  "name": "CLIENTE DISTRIBUZIONE GAMMA SPA",
+  "story": "lost"
+ },
+ "C125": {
+  "name": "CLIENTE RACING TEAM ALFA SRL",
+  "story": "spring_only"
+ },
+ "C127": {
+  "name": "CLIENTE MOTORICAMBI EMILIANA SPA",
+  "story": "twin"
+ },
+ "C130": {
+  "name": "CLIENTE PERFORMANCE PI SRL",
+  "story": "target_behind"
+ },
+ "C139": {
+  "name": "CLIENTE RACING TEAM BETA SRL",
+  "story": "target_behind"
+ },
+ "C141": {
+  "name": "CLIENTE MOTORICAMBI EMILIA SNC",
+  "story": "twin"
+ },
+ "C361": {
+  "name": "CLIENTE PERFORMANCE NUOVA SRL",
+  "story": "target_ahead"
+ },
+ "C362": {
+  "name": "CLIENTE DISTRIBUZIONE NORD EUROPA SPA",
+  "story": "new"
+ },
+ "C363": {
+  "name": "CLIENTE MOTO PROSPECT UNO SPA",
+  "story": "target_none"
+ },
+ "C364": {
+  "name": "CLIENTE RACING TEAM PROSPECT DUE SRL",
+  "story": "target_none"
+ }
+}

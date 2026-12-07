@@ -21,7 +21,7 @@ from typing import Dict, Optional, Tuple
 
 UNITS = ("eur", "pct", "pp", "count")
 BASES = ("competenza", "fatturato", "n/a")
-LEVELS = ("company", "segment", "centro")
+LEVELS = ("company", "segment", "centro", "customer")
 
 MONTHS_SHORT_IT = ("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic")
 MONTHS_IT = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto",
@@ -41,7 +41,7 @@ class Measure:
     basis: str
     level: str
     concept: str                    # what the measure check compares with the question (section 7)
-    scope: str = "none"             # none | segment | centro | register | source | row | hypothesis
+    scope: str = "none"             # none | segment | centro | register | source | row | hypothesis | customer | customer_line
     scope_optional: bool = False
     part_of: Optional[str] = None   # the measure this one is a part of: what `share` may divide by
     capability: str = "base"
@@ -133,11 +133,73 @@ _MEASURES = [
     _m("contrib.gam", "Costi amministrativi, contributo della fonte", "Administrative costs, by source",
        "eur", "cost", scope="source"),
     # break-even: the hypothesis is the scope, and it is in the label
-    _m("be.revenue_break_even", "Ricavi di pareggio", "Break-even revenue", "eur", "break_even",
+    # MONTHLY: the VP a month needs for EBIT = 0 (overheads at their monthly run-rate over the margin). The
+    # label says so: found by the UX session on 6 Dec 2026 beside a nine-month VP.
+    _m("be.revenue_break_even", "Ricavi mensili di pareggio", "Monthly break-even revenue", "eur", "break_even",
        scope="hypothesis"),
     # a row of client data: its amount is a slot, its text is not
     _m("row.amount", "Importo della riga", "Amount of the row", "eur", "progress", basis="fatturato",
        scope="row"),
+]
+
+
+# The SALES module (capability "sales"; ACME_BETA, docs/hackathon/ACME_BETA_DESIGN_20261206.md): Anna's figures.
+# A tenant without the sales side never sees these measures. The customer is the scope (cust101); a customer's
+# line is `cust101_c11`. The margin per customer is an ESTIMATE and a measure of its own, never `seg.mdc`.
+def _s(name, label_it, label_en, unit, concept, level="customer", **kw) -> Measure:
+    return Measure(name=name, label_it=label_it, label_en=label_en, unit=unit, basis="competenza", level=level,
+                   concept=concept, capability="sales", **kw)
+
+
+_MEASURES += [
+    _s("cli.vp", "Ricavi del cliente", "Revenue of the customer", "eur", "revenue_earned", scope="customer"),
+    _s("cli.share_pct", "Quota del cliente sui ricavi", "Customer's share of revenue", "pct", "revenue_earned",
+       scope="customer"),
+    _s("cli.rank", "Posizione del cliente per ricavi", "Customer's rank by revenue", "count", "revenue_earned",
+       scope="customer"),
+    _s("cli.vp_py", "Ricavi del cliente, anno precedente", "Revenue of the customer, prior year", "eur",
+       "revenue_earned", scope="customer"),
+    _s("cli.delta_pct", "Variazione dei ricavi del cliente sull'anno precedente", "Change on the prior year", "pct",
+       "revenue_earned", scope="customer"),
+    _s("cli.line_vp", "Ricavi del cliente sulla linea", "Revenue of the customer on the line", "eur",
+       "revenue_earned", scope="customer_line"),
+    _s("cli.line_share_pct", "Quota del cliente sulla linea", "Customer's share of the line", "pct",
+       "revenue_earned", scope="customer_line"),
+    _s("cli.budget", "Budget del cliente", "Budget of the customer", "eur", "sales_budget", scope="customer"),
+    _s("cli.gap", "Scostamento dal budget del cliente", "Gap to the customer's budget", "eur", "sales_budget",
+       scope="customer"),
+    _s("cli.gap_pct", "Scostamento % dal budget del cliente", "Gap to budget %", "pct", "sales_budget",
+       scope="customer"),
+    _s("cli.mdc_est", "MdC stimato", "Estimated contribution margin", "eur", "customer_margin", scope="customer"),
+    _s("cli.mdc_est_pct", "MdC stimato %", "Estimated contribution margin %", "pct", "customer_margin",
+       scope="customer"),
+    _s("cli.mdc_est_rank", "Posizione del cliente per MdC stimato", "Customer's rank by estimated margin", "count",
+       "customer_margin", scope="customer"),
+    _s("tgt.year_budget", "Obiettivo annuo del target", "Target's annual objective", "eur", "sales_target",
+       scope="customer"),
+    _s("tgt.budget", "Budget del target nel periodo", "Target's budget for the period", "eur", "sales_target",
+       scope="customer"),
+    _s("tgt.actual", "Realizzato del target", "Target's actual", "eur", "sales_target", scope="customer"),
+    _s("tgt.gap", "Scostamento del target", "Target's gap", "eur", "sales_target", scope="customer"),
+    _s("tgt.gap_pct", "Scostamento % del target", "Target's gap %", "pct", "sales_target", scope="customer"),
+    _s("tgt.count_ahead", "Target avanti sul piano", "Targets ahead of plan", "count", "sales_target", "company"),
+    _s("tgt.count_behind", "Target indietro sul piano", "Targets behind plan", "count", "sales_target", "company"),
+    _s("tgt.count_none", "Target senza fatture", "Targets with no invoice", "count", "sales_target", "company"),
+    # the target group as a whole, against its budget (the product owner's question, 6 Dec)
+    _s("tgt.group_actual", "Realizzato dei clienti target", "Target group's actual", "eur", "sales_target", "company"),
+    _s("tgt.group_budget", "Budget dei clienti target nel periodo", "Target group's budget for the period", "eur",
+       "sales_target", "company"),
+    _s("tgt.group_gap", "Scostamento dei clienti target", "Target group's gap", "eur", "sales_target", "company"),
+    _s("tgt.group_gap_pct", "Scostamento % dei clienti target", "Target group's gap %", "pct", "sales_target",
+       "company"),
+    _s("conc.top5_pct", "Quota dei primi 5 clienti", "Share of the top 5 customers", "pct", "revenue_earned",
+       "company"),
+    _s("conc.top10_pct", "Quota dei primi 10 clienti", "Share of the top 10 customers", "pct", "revenue_earned",
+       "company"),
+    _s("conc.count_active", "Clienti attivi", "Active customers", "count", "sales_customers", "company"),
+    _s("conc.count_new", "Clienti nuovi", "New customers", "count", "sales_customers", "company"),
+    _s("conc.count_lost", "Clienti persi", "Lost customers", "count", "sales_customers", "company"),
+    _s("conc.count_falling", "Clienti in calo", "Falling customers", "count", "sales_customers", "company"),
 ]
 REGISTRY: Dict[str, Measure] = {m.name: m for m in _MEASURES}
 
@@ -152,6 +214,8 @@ _SCOPE_RE = {
     "source": re.compile(r"^[a-z][a-z0-9_]*$"),
     "row": re.compile(r"^t\d+$"),
     "hypothesis": re.compile(r"^(?:cumulative|last)$"),
+    "customer": re.compile(r"^cust\d+$"),
+    "customer_line": re.compile(r"^cust\d+_c\d+$"),
 }
 _MEASURE_RE = re.compile(r"^[a-z]+\.[a-z0-9_]+(?:\.[a-z_]+)?$")
 _PERIOD_RE = re.compile(r"^(\d{4})(?:-(?:(0[1-9]|1[0-2])|Q([1-4])|(YTD)(?:-(0[1-9]|1[0-2]))?))?$")
