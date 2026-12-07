@@ -10,3 +10,5 @@ dist/
 *.env
 # eval runs are written here; publish a run on purpose, not by accident
 eval/runs/
+# the hashes of model weights that are plain copies (vLLM fingerprint): a per-machine cache
+ecai_harness/data/vllm_digests.json

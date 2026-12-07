@@ -36,4 +36,10 @@ ai_models:
       "Qwen/Qwen3.8-27B":             {runtime: vllm, url: "http://127.0.0.1:8000", needs_manifest: false, think: false, num_ctx: 16384, num_predict: 900}
       "meta-models/Muse-Glimmer-30B": {runtime: vllm, url: "http://127.0.0.1:8000", needs_manifest: false, think: false, num_ctx: 16384, num_predict: 900}
       "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16": {runtime: vllm, url: "http://127.0.0.1:8000", needs_manifest: true, think: false, num_ctx: 16384, num_predict: 900}
+      # Qwen4-35B-A3B (published 4 Dec 2026), in the comparison from 7 Dec 2026 in place of Inkling 2 Mini
+      # (dropped as incompatible with this stack). BF16 on two A100s, served by a newer vLLM image built for
+      # it; the server is started with --served-model-name so it answers to the name below. Its template
+      # turns thinking off with reasoning_effort "off", set on the server. No measured entry elsewhere:
+      # native tools, no manifest, until a run says otherwise.
+      "Qwen/Qwen4-35B-A3B":           {runtime: vllm, url: "http://127.0.0.1:8000", needs_manifest: false, think: false, num_ctx: 16384, num_predict: 900}
     excluded_models: []
