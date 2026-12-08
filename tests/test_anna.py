@@ -106,7 +106,9 @@ def test_her_prompt_carries_her_name_voice_and_the_margin_horizon():
     st = sections.build_state("2026-11", "sales", strict=False)
     head = "\n".join(prompt._head("anna", dict(st, introduce=True), "c1"))
     assert "Lei è Anna, l'assistente per le vendite" in head and "chiama ogni stima una stima" in head
-    assert "si presenti con il nome (Anna)" in head
+    final = " ".join(prompt._head("anna", dict(st, introduce=True), "c1", final=True))
+    assert "si presenti con il nome (Anna)" in final
+    assert "si presenti" not in head                     # the tool turns: the name goes in the final answer (8 Dec)
     assert "2026-10 (ultimo mese chiuso)" in head and "non è ancora chiuso" in head
 
 

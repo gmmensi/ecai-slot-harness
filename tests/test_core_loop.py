@@ -249,9 +249,12 @@ class TestPrompt:
         assert "anche se l'operatore dà del tu" in prompt.tool_prompt("nicola", STATE, "c")
 
     def test_the_name_at_the_first_answer_and_after_a_hand_over_only(self):
-        # F8
-        assert "si presenti con il nome (Lorenzo)" in prompt.tool_prompt("lorenzo", dict(STATE, introduce=True), "c")
+        # F8: the name asked in the FINAL turn only (the product owner, 8 Dec 2026: in the tool turns it made Qwen4 and Muse greet
+        # and stop without calling a tool); the tool prompt says nothing of it then, and otherwise forbids it again
+        assert "si presenti con il nome (Lorenzo)" in prompt.final_prompt("lorenzo", dict(STATE, introduce=True), "c")
+        assert "si presenti" not in prompt.tool_prompt("lorenzo", dict(STATE, introduce=True), "c")
         assert "Non si presenti di nuovo" in prompt.tool_prompt("lorenzo", dict(STATE, introduce=False), "c")
+        assert "Non si presenti di nuovo" in prompt.final_prompt("lorenzo", dict(STATE, introduce=False), "c")
 
     def test_the_category_line_is_the_states_and_only_nicola_has_it(self):
         # K3: the categories come from the engine through the state, never from a list written here

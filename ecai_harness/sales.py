@@ -508,6 +508,7 @@ def t_targets_status(period: str) -> Dict[str, Any]:
     out[slots.make_key("tgt.count_ahead", period)] = ahead
     out[slots.make_key("tgt.count_behind", period)] = behind
     out[slots.make_key("tgt.count_none", period)] = none
+    out[slots.make_key("tgt.count_total", period)] = ahead + behind + none
     return section("targets_status", period, slots_=out, rows=rows, notes=notes, months=months)
 
 

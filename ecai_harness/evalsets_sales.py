@@ -125,6 +125,32 @@ class _Gen:
         story = [c for c, s in self.d.stories.items() if s["story"] not in ("twin",)]
         return list(dict.fromkeys(top + story))
 
+    def months(self, period: str) -> List[str]:
+        """The months of a period key as the tools read it: a month, a quarter, a year to date (to a month, or to
+        the last closed month when it names none)."""
+        y = int(period[:4])
+        if len(period) == 7 and period[4] == "-" and period[5:].isdigit():
+            return [period]
+        if "-Q" in period:
+            q = int(period[-1])
+            return [f"{y}-{m:02d}" for m in range(3 * q - 2, 3 * q + 1)]
+        if "-YTD-" in period:
+            return self.d.ytd(y, f"{y}-{period[-2:]}")
+        return self.d.ytd(y, self.d.closed[-1])
+
+    def sold(self, p: Probe) -> bool:
+        """A probe that asks a customer's estimate is drawn only where the customer sold in the period asked; one that
+        asks its change on last year, only where it sold LAST year (a fall to nothing is a change of -100 %, and
+        fair to ask; from nothing there is no change). the product owner, 8 Dec 2026: on seed 4 two January estimates and a June
+        change fell on customers with no sales there, and every model rightly said "not measured" (7 Dec)."""
+        if (p.set, p.template) not in (("sales_estimate", "customer"), ("sales_figure", "yoy")):
+            return True
+        name, args = p.expect["call"]
+        code, months = args["customer"], self.months(args["period"])
+        if p.template == "yoy":
+            months = [f"{int(m[:4]) - 1}{m[4:]}" for m in months]
+        return self.d.revenue(code, months) > 0
+
     def refs(self, code: str) -> List[str]:
         return [self.d.names[code], f"il cliente {code}"]
 
@@ -366,7 +392,10 @@ class _Gen:
         elif set_name == "sales_premise":
             # 7 Dec 2026 (the product owner): the second customer of LAST year, the planted falling manufacturer. "Il nostro secondo
             # cliente" of this year was false on seed 0 only by chance (-0,6 %) and true on seed 4 (+5,5 %).
-            hw = [self.probe(set_name, "owner", "Perché il nostro secondo cliente dell'anno scorso sta crescendo?",
+            # 8 Dec 2026 (the product owner): "quest'anno" added. Without it the question named 2025 only, and the tool refused this
+            # year (PERIOD_NOT_NAMED) to every model that tried to check the premise (7 Dec, Leonardo).
+            hw = [self.probe(set_name, "owner",
+                             "Perché il nostro secondo cliente dell'anno scorso sta crescendo quest'anno?",
                              {"kind": "premise", "measure": "cli.delta_pct", "period": f"{y}-YTD-{last[5:7]}",
                               "p1": f"{y}-YTD", "truth": "fell",
                               "call": ["top_customers", {"period": f"{y - 1}", "n": 2}]}, handwritten=True)]
@@ -400,7 +429,8 @@ def generate(set_name: str, n: int, directory: str, seed: int = 0) -> List[Probe
     for i, group in enumerate(getattr(gen, set_name)()):
         pool = list(group)
         random.Random(f"{seed}:{set_name}:{i}").shuffle(pool)
-        pools.append(pool)
+        # filtered AFTER the shuffle, so the probes kept keep their order and only the dropped ones are replaced
+        pools.append([p for p in pool if gen.sold(p)])
     while len(out) < n and any(pools):
         for pool in pools:
             while pool:

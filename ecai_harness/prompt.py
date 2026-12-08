@@ -78,7 +78,7 @@ def _fallback_label(period: str, state: Dict[str, Any]) -> str:
     return "ultimo mese chiuso"
 
 
-def _head(persona: str, state: Dict[str, Any], conversation_id: str) -> List[str]:
+def _head(persona: str, state: Dict[str, Any], conversation_id: str, final: bool = False) -> List[str]:
     p = PERSONAS[persona]
     client = state.get("client") or "l'azienda"
     lines = [
@@ -88,7 +88,11 @@ def _head(persona: str, state: Dict[str, Any], conversation_id: str) -> List[str
         p.voice,
     ]
     if state.get("introduce"):
-        lines.append(f"Questa è la Sua prima risposta in questa conversazione: si presenti con il nome ({p.name}).")
+        # The name in the final answer only (the product owner, 8 Dec 2026). In the tool turns the line made Qwen4 (14 probes) and
+        # Muse-Glimmer (19) greet and stop without calling a tool, on Leonardo, 7 Dec: "first output should be
+        # presentation. Then next turn call tool". The tool turns write nothing the operator reads.
+        if final:
+            lines.append(f"Questa è la Sua prima risposta in questa conversazione: si presenti con il nome ({p.name}).")
     else:
         lines.append("Non si presenti di nuovo: lo ha già fatto.")
     lines.append("STATO (re-iniettato a ogni turno; non ricordi nulla da turni o conversazioni precedenti):")
@@ -176,7 +180,7 @@ def tool_prompt(persona: str, state: Dict[str, Any], conversation_id: str,
 
 def final_prompt(persona: str, state: Dict[str, Any], conversation_id: str) -> str:
     """The system prompt of the final turn: JSON only, figures as placeholders."""
-    parts = _head(persona, state, conversation_id)
+    parts = _head(persona, state, conversation_id, final=True)
     parts.append("Scriva ORA la risposta all'operatore come oggetto JSON con questi campi:")
     if persona == GIULIA:
         parts.append("- answer: la risposta, in italiano. Nessuna cifra e nessuna chiave: solo il contenuto delle "

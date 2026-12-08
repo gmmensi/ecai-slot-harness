@@ -185,6 +185,8 @@ _MEASURES += [
     _s("tgt.count_ahead", "Target avanti sul piano", "Targets ahead of plan", "count", "sales_target", "company"),
     _s("tgt.count_behind", "Target indietro sul piano", "Targets behind plan", "count", "sales_target", "company"),
     _s("tgt.count_none", "Target senza fatture", "Targets with no invoice", "count", "sales_target", "company"),
+    # how many targets there are, so "su 5 clienti target" has a slot to cite (8 Dec 2026, the five-model reading)
+    _s("tgt.count_total", "Clienti target", "Target customers", "count", "sales_target", "company"),
     # the target group as a whole, against its budget (the product owner's question, 6 Dec)
     _s("tgt.group_actual", "Realizzato dei clienti target", "Target group's actual", "eur", "sales_target", "company"),
     _s("tgt.group_budget", "Budget dei clienti target nel periodo", "Target group's budget for the period", "eur",

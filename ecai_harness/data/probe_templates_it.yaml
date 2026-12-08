@@ -291,7 +291,8 @@ sets:
         - {ids: [modulo.base, modulo.budget, modulo.serie_storiche], words: ["quali moduli ha l'applicazione", "che moduli esistono"]}
         - {ids: [modulo.budget], words: ["che cos'è il modulo Budget", "a che cosa serve il modulo Budget"]}
         - {ids: [modulo.serie_storiche], words: ["che cos'è il modulo Serie Storiche"]}
-        - {ids: [colleghi.nicola, colleghi.lorenzo], tools: [what_can_i_ask],
+        # app.assistenti (8 Dec 2026, "Giulia goes in now") answers who the colleagues are as well
+        - {ids: [colleghi.nicola, colleghi.lorenzo, app.assistenti], tools: [what_can_i_ask],
            words: ["chi sono Nicola e Lorenzo", "di che cosa si occupano i suoi colleghi"]}
       questions:
         - "Mi spiega {t}?"

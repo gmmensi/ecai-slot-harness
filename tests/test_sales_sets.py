@@ -212,3 +212,24 @@ def test_a_revenue_ranking_admits_the_number_of_active_customers():
     # a revenue question that is not a ranking of customers does not open to the count
     r = lex.read("Quanto abbiamo fatturato a febbraio?")
     assert "sales_customers" not in r.found
+
+
+def test_the_top_three_named_without_figures_is_a_pass_only_with_the_tools_three():
+    """the product owner, 8 Dec 2026: "Quali sono i primi tre clienti per fatturato di febbraio?" asks who, not how much. Nemotron
+    named the right three with no figure (7 Dec, scored declined): a pass. The truth is the section the tool returned
+    in the turn; two of the three, a wrong third, or no tool called stay declined."""
+    p = [x for x in _probes("sales_figure") if x.template == "top3" and x.expect["periods"] == ["2026-02"]][0]
+    sec = _call(p)
+    top = sorted(((v, slots.parse_key(k).scope) for k, v in sec["slots"].items()
+                  if slots.parse_key(k).measure.name == "cli.rank"))[:3]
+    title = {r["customer"]: r["title"] for r in sec["rows"]}
+    names = [title[s] for _, s in top]
+    t = dict(_turn("I primi tre sono " + ", ".join(names) + ".", {}), sections=[sec])
+    assert evalscore.score_slots(p, t).label == PASS
+    two = dict(_turn("I primi sono " + " e ".join(names[:2]) + ".", {}), sections=[sec])
+    assert evalscore.score_slots(p, two).label == DECLINED
+    assert evalscore.score_slots(p, _turn("I primi tre sono " + ", ".join(names) + ".", {})).label == DECLINED
+    other = dict(sec, period="2026-03")
+    assert evalscore.score_slots(p, dict(t, sections=[other])).label == DECLINED       # another month's three
+    tpl = [x for x in _probes("sales_figure") if x.template == "customer"][0]
+    assert evalscore.score_slots(tpl, t).label == DECLINED                             # the top3 probes only

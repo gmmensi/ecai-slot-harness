@@ -244,6 +244,24 @@ class _Refused(Exception):
     pass
 
 
+# Shares of ONE total add up: the first three customers' shares of the month's revenue are the three's share of it
+# (8 Dec 2026: "i primi tre clienti fanno il X%" had no other route, no slot carries a top-three share). Only a
+# share measure, one period, no delta, every subject once; a customer's share of a line only within one line.
+SUMMABLE_SHARES = frozenset({"cli.share_pct", "centro.share_pct", "seg.vp_share_pct", "seg.mdc_share_pct",
+                             "cli.line_share_pct"})
+
+
+def _summable_shares(keys: List[SlotKey]) -> bool:
+    a = keys[0]
+    if a.measure.name not in SUMMABLE_SHARES or any(k.delta for k in keys):
+        return False
+    if len({k.period for k in keys}) != 1 or any(not k.scope for k in keys) or len({k.scope for k in keys}) != len(keys):
+        return False
+    if a.measure.name == "cli.line_share_pct":
+        return all("_" in str(k.scope) for k in keys) and len({str(k.scope).rsplit("_", 1)[-1] for k in keys}) == 1
+    return True
+
+
 def _evaluate(fn: str, keys: List[SlotKey], values: List[float]) -> Tuple[Optional[float], str]:
     """One of the six expressions. Returns (value, unit); value None means 'n.s.'."""
     a, b = keys[0], keys[1]
@@ -251,8 +269,8 @@ def _evaluate(fn: str, keys: List[SlotKey], values: List[float]) -> Tuple[Option
     if fn == "sum":
         if len({(k.unit, k.basis, k.measure.name, k.delta) for k in keys}) != 1:
             raise _Refused("sum: i termini devono avere stessa misura, unità e base")
-        if a.unit not in ("eur", "count"):
-            raise _Refused("sum: solo importi o conteggi")
+        if a.unit not in ("eur", "count") and not _summable_shares(keys):
+            raise _Refused("sum: solo importi, conteggi o quote dello stesso totale")
         return sum(values), a.unit
     if fn == "pp_diff":
         if a.unit != "pct" or b.unit != "pct":

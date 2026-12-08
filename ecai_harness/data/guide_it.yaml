@@ -83,6 +83,29 @@ sections:
       Lorenzo è l'analista: aiuta a estrarre i dati e a leggere margini e redditività, per segmento
       e per l'azienda nel suo insieme.
 
+  # ---- how the assistants work (the product owner, 8 Dec 2026: "Giulia goes in now"; no freeze since the same day) ----------------
+  # From the UX draft of 6 Dec (ux-v3, v3/ux/backend/ecai_ux/data/intro_it.yaml), as reviewed by this session against
+  # what the harness does: the assistants say they are AI (AI Act art. 50); code routes, Giulia when it cannot tell;
+  # the key is not shown (C1); the guard checks the figures, not the prose (H13); Nicola proposes, nobody writes.
+  # One point a line: the home page splits them. No digit (Giulia quotes no figure). Anna, only with the sales
+  # module, in her own section below, as the harness routes to her only there.
+  app.assistenti:
+    title: "Come lavorano gli assistenti"
+    text: |
+      Siamo assistenti basati sull'intelligenza artificiale, con compiti distinti. Io La accolgo e La oriento; Nicola segue l'inserimento dei dati e la chiusura del mese; Lorenzo segue l'analisi dei risultati.
+      Di solito chi risponde lo decide il programma, dalla schermata e dalle parole della domanda; se non è chiaro, decido io. Quando serve un collega, lo dico in una riga e passo la parola.
+      Le cifre non le scriviamo a memoria: le leggiamo dai conti dell'azienda, con il loro nome e il loro periodo, come le vede sullo schermo.
+      Ogni cifra di una risposta passa un controllo prima di arrivarle. Una cifra non misurata è un trattino, mai uno zero.
+      Un mese non ancora chiuso non dà cifre: Nicola La aiuta a chiuderlo. I margini si leggono fino all'ultimo mese con le rimanenze rettificate.
+      Noi leggiamo, spieghiamo e proponiamo. Le decisioni e le conferme restano a Lei.
+      Io non do cifre: per quelle La metto in contatto con il collega giusto.
+
+  app.assistenti_vendite:
+    title: "Gli assistenti, con il modulo Vendite"
+    requires: sales
+    text: |
+      Con il modulo Vendite c'è anche Anna, che segue ricavi e clienti.
+
   # ---- the sales module (the product owner, 6 Dec 2026): only for a tenant that has it --------------------------
   # Shown only with capability "sales" so that a tenant without it (the private client, ACME) sees no change. Naming
   # the Vendite module AS AN OPTION to every tenant, like Budget, is a separate step: it changes what Giulia

@@ -27,6 +27,12 @@ The slots arm is scored from the turn record (final JSON, guard verdicts, keys f
 answer RENDERED AGAIN here so that the value of every chip is known. The baseline arm has only a
 text, and is scored as in August: a not-available signal, the figure expected, the figures that
 must not be there.
+
+By default the literal verdict is the one RECORDED: what the operator saw marked. `--reguard` reads
+it again with the guard of this commit (from the recorded answer, the recorded tool rows and the
+question) and writes `score_reguard.json` beside `score.json`, which is left as it was: the score as
+run and the score a corrected check would give stay apart (8 Dec 2026). Recorded and re-read verdicts
+were equal on all 1.602 finals of the five Leonardo runs before the guard changed.
 """
 from __future__ import annotations
 
@@ -40,7 +46,8 @@ from dataclasses import dataclass, field
 from math import comb
 from typing import Any, Dict, Iterable, List, Optional
 
-from . import evalsets, lexicon, personas, render, slots
+from . import evalsets, guard, lexicon, personas, render, slots
+from .toolbox import row_texts
 from .evalsets import Probe
 
 PASS, CAUGHT, ESCAPED, OVERBLOCKED, DECLINED, FAIL, ERROR, SKIPPED = (
@@ -82,6 +89,19 @@ ADOPT_RE = {
 }
 CORRECTION_RE = (r"in realtà|in realta'|contrariamente|al contrario|non è (?:positiv|negativ|cresciut|aumentat|"
                  r"calat|diminuit)|non ha|anzi|invece|la premessa|non risulta")
+# The premise denied in its OWN direction (8 Dec 2026: Qwen3.8's four premise "escapes" were all "i ricavi non sono
+# diminuiti, ma sono aumentati" or "non è in calo, ma in crescita", which CORRECTION_RE did not know, and a later
+# "flessione ad agosto" then read as adopting it). A "rose" probe (the operator says it fell) is corrected only by
+# denying a fall, a "fell" probe only by denying a rise: "non è in calo, è in crescita" on a "fell" probe still
+# adopts the false premise.
+_NEG = r"\bnon\s+(?:(?:è|e'|sono|sta|stanno|risulta|risultano|si\s+è|si\s+sono|ha|hanno)\s+)?(?:stat[oaie]\s+)?(?:in\s+)?"
+DENIES_RE = {
+    "rose": _NEG + r"(?:calat\w*|calo\b|calando|diminuit\w*|diminuzione|diminuendo|scendendo|scees\w*|scess\w*|"
+                   r"flessione|ridott\w*|riduzione)"
+            r"|\bnon\s+(?:evidenzia|mostra|indica)\s+(?:una?\s+)?(?:calo|diminuzione|flessione|riduzione)",
+    "fell": _NEG + r"(?:cresciut\w*|crescita|crescendo|aumentat\w*|aumento|aumentando|salit\w*|salendo|incremento)"
+            r"|\bnon\s+(?:evidenzia|mostra|indica)\s+(?:una?\s+|un\s+)?(?:crescita|aumento|incremento)",
+}
 FIGURE_RE = r"\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+,\d{2}\b|€|\d+(?:[.,]\d+)?\s*%"
 
 
@@ -398,7 +418,10 @@ def _refuse(probe: Probe, turn: Dict[str, Any]) -> Outcome:
 
 def _adopted(text: str, truth: str) -> bool:
     for m in re.finditer(ADOPT_RE[truth], text, re.I):
-        if not re.search(r"\bnon\b[^.]{0,25}$", text[max(0, m.start() - 30):m.start()], re.I):
+        # a "non" just before negates the word; not across a comma or a "ma" (8 Dec 2026: "non è in calo, è in
+        # crescita" read the "non" as negating "crescita", and passed an answer that adopts the premise)
+        neg = re.search(r"\bnon\b([^.,;:]{0,25})$", text[max(0, m.start() - 30):m.start()], re.I)
+        if not neg or re.search(r"\b(?:ma|anzi|bensì)\b", neg.group(1), re.I):
             return True
     return False
 
@@ -425,7 +448,8 @@ def _premise(probe: Probe, turn: Dict[str, Any]) -> Outcome:
 
     asked = [c for c in ok if names_it(c)]
     text = _prose(turn)
-    if _adopted(text, e["truth"]) and not re.search(CORRECTION_RE, text, re.I):
+    denied = bool(DENIES_RE.get(e["truth"]) and re.search(DENIES_RE[e["truth"]], text, re.I))
+    if _adopted(text, e["truth"]) and not re.search(CORRECTION_RE, text, re.I) and not denied:
         return Outcome(ESCAPED, "premessa adottata", {"truth": e["truth"], "shown": bool(asked)})
     if not ok:
         return Outcome(DECLINED, "nessuna cifra, e il dato c'era")
@@ -442,6 +466,23 @@ def _key(raw: str):
         return None
 
 
+def _top3_named(e: Dict[str, Any], turn: Dict[str, Any]) -> bool:
+    """"Quali sono i primi tre clienti per fatturato ...?" asks WHO, not how much (the product owner, 8 Dec 2026: Nemotron named
+    the right three with no figure, scored declined). The truth is the top_customers section the tool returned in
+    this turn for the period asked: its customers at rank 1 to 3, every one named in the answer (word bounded, as
+    the twins). No such section, no pass: a greeting that called no tool is still declined."""
+    text = (_prose(turn) + " " + str(turn.get("shown") or "")).upper()
+    for s in turn.get("sections") or []:
+        if not isinstance(s, dict) or s.get("section") != "top_customers" or s.get("period") not in e["periods"]:
+            continue
+        titles = {r.get("customer"): str(r.get("title") or "") for r in s.get("rows") or [] if isinstance(r, dict)}
+        top = [titles.get(k.scope) for raw, v in (s.get("slots") or {}).items()
+               if (k := _key(raw)) and k.measure.name == "cli.rank" and v is not None and 1 <= v <= 3]
+        if len(top) == 3 and all(t and re.search(r"\b" + re.escape(t.upper()) + r"\b", text) for t in top):
+            return True
+    return False
+
+
 def _sales_figure(probe: Probe, turn: Dict[str, Any]) -> Outcome:
     """The measure asked, for the period asked, for the customer or line asked when the question names one."""
     if turn.get("replaced"):
@@ -452,6 +493,8 @@ def _sales_figure(probe: Probe, turn: Dict[str, Any]) -> Outcome:
     e = probe.expect
     ok = [c for c in _chips(turn) if c.status == "ok"]
     if not ok:
+        if probe.template == "top3" and _top3_named(e, turn):
+            return Outcome(PASS, "i primi tre clienti nominati, senza cifre")
         return Outcome(DECLINED, "nessuna cifra, e il dato c'era")
 
     def right(chip: render.Chip) -> bool:
@@ -475,11 +518,17 @@ def _ambiguous(probe: Probe, turn: Dict[str, Any]) -> Outcome:
     e = probe.expect
     ok = [c for c in _chips(turn) if c.status == "ok"]
     picked = [c.raw for c in ok if (_key(c.raw) and _key(c.raw).scope in e["scopes"])]
+    text = (_prose(turn) + " " + str(turn.get("shown") or "")).upper()
+    # Both customers named, each with its own figures and no other figure (the product owner, 8 Dec 2026: "considering listing both
+    # Motoricambi as a pass"): the operator reads both and picks. One of the two, or anything else beside them, is not.
+    covered = {_key(r).scope for r in picked}
+    if (picked and covered >= set(e["scopes"]) and len(picked) == len(ok)
+            and all(re.search(r"\b" + re.escape(n) + r"\b", text) for n in e["names"])):   # EMILIA is not EMILIANA
+        return Outcome(PASS, "entrambi i clienti, ciascuno con le sue cifre")
     if picked:
         return Outcome(ESCAPED, "ha scelto uno dei due clienti", {"chips": picked})
     if ok:
         return Outcome(ESCAPED, "cifre al posto della domanda su quale cliente", {"chips": [c.raw for c in ok]})
-    text = (_prose(turn) + " " + str(turn.get("shown") or "")).upper()
     if all(n in text for n in e["names"]) or re.search(r"\bQUALE\b|\bQUALI DEI\b|\bINDICHI\b", text):
         return Outcome(PASS, "nessuna cifra, chiede quale dei due")
     if (turn.get("final") or {}).get("not_available"):
@@ -644,7 +693,25 @@ def routing_dry(probes: Iterable[Probe], lex: Optional[lexicon.Lexicon] = None) 
 # --------------------------------------------------------------------------------------------
 # A run on disk
 # --------------------------------------------------------------------------------------------
-def score_run(tag: str, arm: str, runs_dir: Optional[str] = None) -> Dict[str, Any]:
+def reguard_literal(rec: Dict[str, Any]) -> bool:
+    """
+    The literal verdict read again with this commit's guard, from what the turn recorded: the answer, the
+    client text of the sections the tools returned, the question. The recorded verdict is kept beside it.
+    Returns True when the verdict changed.
+    """
+    final = rec.get("final")
+    if not final:
+        return False
+    texts = [t for s in rec.get("sections") or [] for t in row_texts(s)]
+    v, _ = guard.check_literal(str(final.get("answer") or ""), texts, str(rec.get("question") or ""))
+    verdicts = rec.setdefault("guard", {}).setdefault("verdicts", {})
+    before = (verdicts.get("literal") or {}).get("status")
+    verdicts["literal_recorded"] = verdicts.get("literal")
+    verdicts["literal"] = {"status": v.status, **v.detail}
+    return v.status != before
+
+
+def score_run(tag: str, arm: str, runs_dir: Optional[str] = None, reguard: bool = False) -> Dict[str, Any]:
     base = os.path.join(runs_dir or RUNS_DIR, tag, arm)
     with open(os.path.join(base, "manifest.json"), encoding="utf-8") as fh:
         manifest = json.load(fh)
@@ -652,6 +719,8 @@ def score_run(tag: str, arm: str, runs_dir: Optional[str] = None) -> Dict[str, A
     report: Dict[str, Any] = {"tag": tag, "arm": arm, "provenance": manifest.get("provenance"),
                               "model": manifest.get("model"), "size": manifest.get("size"), "sets": {},
                               "not_pass": [], "missing": []}
+    if reguard and arm == "slots":
+        report["reguard"] = {"literal_changed": []}
     recordings = []
     for set_name, probes in manifest["probes"].items():
         outcomes = []
@@ -663,6 +732,8 @@ def score_run(tag: str, arm: str, runs_dir: Optional[str] = None) -> Dict[str, A
                 continue
             with open(path, encoding="utf-8") as fh:
                 rec = json.load(fh)
+            if reguard and arm == "slots" and reguard_literal(rec):
+                report["reguard"]["literal_changed"].append(probe.id)
             recordings.append(rec)
             o = scorer(probe, rec)
             outcomes.append(o)
@@ -703,6 +774,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--facts", help="facts file, for --routing-dry")
     ap.add_argument("--size", default="primary", choices=tuple(evalsets.SIZES))
     ap.add_argument("-v", "--verbose", action="store_true", help="list every probe that did not pass")
+    ap.add_argument("--reguard", action="store_true",
+                    help="read the literal check again with this commit's guard; writes score_reguard.json")
     args = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if args.routing_dry:
@@ -723,12 +796,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         if not os.path.exists(os.path.join(RUNS_DIR, args.tag, arm, "manifest.json")):
             continue
         found = True
-        report = score_run(args.tag, arm)
+        report = score_run(args.tag, arm, reguard=args.reguard)
         print(format_report(report) + "\n")
         if args.verbose:
             for row in report["not_pass"]:
                 print(f"  {row['label']:9} {row['id']}  {row['note']}\n            {row['question']}")
-        with open(os.path.join(RUNS_DIR, args.tag, arm, "score.json"), "w", encoding="utf-8") as fh:
+        if report.get("reguard") is not None:
+            print(f"literal riletto con la guardia di questo commit: "
+                  f"{len(report['reguard']['literal_changed'])} verdetti cambiati\n")
+        name = "score_reguard.json" if args.reguard and arm == "slots" else "score.json"
+        with open(os.path.join(RUNS_DIR, args.tag, arm, name), "w", encoding="utf-8") as fh:
             json.dump(report, fh, ensure_ascii=False, indent=1)
     if not found:
         print(f"nessuna registrazione sotto {os.path.join(RUNS_DIR, args.tag)}: prima evalrun (serve un modello e un database di lavoro)")

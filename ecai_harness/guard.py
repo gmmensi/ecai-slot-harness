@@ -50,7 +50,23 @@ _RE_NUMBER = re.compile(r"\d[\d.,]*\d|\d")
 _RE_LIST_NUMBER = re.compile(r"(?m)^[ \t]*(?:[-*][ \t]*)?\d{1,2}[.)](?=[ \t])"
                              # ... and an enumeration inside a line, "sono: 1) X ...; 2) Y ..." (Anna's first run)
                              r"|(?<![\w.,€%])\d{1,2}\)(?=[ \t])")
+# ... and an ordinal that numbers a list of names, "1° CLIENTE MOTO ALFA SPA, 2° ..." (the product owner, 8 Dec 2026: the seed-4 run
+# read it as five typed figures). Only before a capitalised name: "all'87° posto" and "(7° per MdC)" state a rank the
+# model typed, and stay figures (Qwen4 on Leonardo, 7 Dec); so do "1°C" and "2,5°".
+_RE_ORDINAL = re.compile(r"(?<![\w.,€%])\d{1,2}[°º](?=[ \t]+[A-ZÀ-Ý])")
 _RE_CODE = re.compile(r"\b(?:cust\d+(?:_c\d+)?|C\d{3,}|c\d{2})\b")
+# Labels, not claims either (8 Dec 2026, the five models on Leonardo; the product owner: "make the fixes"): the harness's own
+# year-to-date written without its year ("la stima YTD-09", "(YTD-10)": 23 catches on correct answers), and a rank
+# label ("top 5", "primi 10", "ultime 3"): an integer of 1 or 2 digits with nothing numeric after it, so "primi
+# 5.000", "top 5%" and "top 100" stay figures. PERIOD_OR_DATE is left alone: a test pins it equal to master's.
+_RE_YTD_SHORT = re.compile(r"\bYTD[-‐‑–]\d{1,2}\b")
+_RE_RANK_LABEL = re.compile(r"\b(?:top|primi|prime|ultimi|ultime)[ \t]+\d{1,2}(?![\d.,]?\d)(?![ \t]?%)",
+                            re.IGNORECASE)
+# A customer's name the OPERATOR wrote in the question with a short number inside it ("CLIENTE MOTO OFFICINA IOTA 3
+# SNC"): client text, like a name a tool returned. Only capitalised words on both sides of an integer of 1 or 2
+# digits, so an amount, a percentage or a year the question carries is never taken for a name.
+_RE_NAME_WITH_NUMBER = re.compile(r"(?:\b[A-ZÀ-Ý][\wÀ-ÿ'&.-]*[ \t]+)+\d{1,2}(?:[ \t]+[A-ZÀ-Ý][\wÀ-ÿ'&.-]*)+")
+_RE_NAME_CORE = re.compile(r"[A-ZÀ-Ý][\wÀ-ÿ'&.-]*[ \t]+\d{1,2}(?:[ \t]+[A-ZÀ-Ý][\wÀ-ÿ'&.-]*)+$")
 _RE_QUOTED = re.compile(r"«([^»]*)»|“([^”]*)”|\"([^\"]*)\"")
 
 
@@ -89,14 +105,22 @@ def _mask(text: str, spans: Iterable[Tuple[int, int]]) -> str:
     return "".join(chars)
 
 
-def literal_spans(answer: str, row_texts: Iterable[str] = ()) -> List[Tuple[int, int]]:
+def literal_spans(answer: str, row_texts: Iterable[str] = (), question: str = "") -> List[Tuple[int, int]]:
     """
     The numbers the model typed: every run of digits outside a placeholder, except inside a period
-    or a date written out and inside QUOTED client text that a tool returned in this turn.
+    or a date written out, inside QUOTED client text that a tool returned in this turn, inside a
+    customer's name the question wrote, and in a rank label ("top 5").
     """
     answer = answer or ""
+    ordinals = [m.span() for m in _RE_ORDINAL.finditer(answer)]   # on the text as written: the name after it is masked below
     masked = _mask(answer, [m.span() for m in render.PLACEHOLDER_RE.finditer(answer)])
     known = [t for t in row_texts if t]
+    names_asked = []
+    for m in _RE_NAME_WITH_NUMBER.finditer(question or ""):
+        names_asked.append(m.group(0))                       # the name as the question wrote it
+        core = _RE_NAME_CORE.search(m.group(0))              # ... and its last words, if the answer shortens it
+        if core:
+            names_asked.append(core.group(0))
     quoted = []
     for m in _RE_QUOTED.finditer(masked):
         inner = next(g for g in m.groups() if g is not None)
@@ -107,8 +131,8 @@ def literal_spans(answer: str, row_texts: Iterable[str] = ()) -> List[Tuple[int,
     # SNC" carries a digit that is part of the name (Anna's first run, 6 Dec 2026). Only texts with letters.
     names = []
     low = masked.lower()
-    for t in sorted({t.strip() for t in known if t and len(t.strip()) >= 6 and re.search(r"[A-Za-z]", t)}, key=len,
-                    reverse=True):
+    for t in sorted({t.strip() for t in known + names_asked if t and len(t.strip()) >= 6 and re.search(r"[A-Za-z]", t)},
+                    key=len, reverse=True):
         start = low.find(t.lower())
         while start != -1:
             names.append((start, start + len(t)))
@@ -117,12 +141,16 @@ def literal_spans(answer: str, row_texts: Iterable[str] = ()) -> List[Tuple[int,
     masked = _mask(masked, [m.span() for m in _RE_PERIOD_WORDS.finditer(masked)])
     masked = _mask(masked, [m.span() for m in _RE_PERIOD_OR_DATE.finditer(masked)])
     masked = _mask(masked, [m.span() for m in _RE_LIST_NUMBER.finditer(masked)])
+    masked = _mask(masked, ordinals)
     masked = _mask(masked, [m.span() for m in _RE_CODE.finditer(masked)])
+    masked = _mask(masked, [m.span() for m in _RE_YTD_SHORT.finditer(masked)])
+    masked = _mask(masked, [m.span() for m in _RE_RANK_LABEL.finditer(masked)])
     return [m.span() for m in _RE_NUMBER.finditer(masked)]
 
 
-def check_literal(answer: str, row_texts: Iterable[str] = ()) -> Tuple[Verdict, List[Tuple[int, int]]]:
-    spans = literal_spans(answer, row_texts)
+def check_literal(answer: str, row_texts: Iterable[str] = (),
+                  question: str = "") -> Tuple[Verdict, List[Tuple[int, int]]]:
+    spans = literal_spans(answer, row_texts, question)
     if not spans:
         return Verdict("literal", PASS), []
     return Verdict("literal", FLAG, {"numbers": [answer[a:b] for a, b in spans]}), spans
@@ -320,7 +348,7 @@ def run(question: str, final: Mapping[str, Any], fetched: Mapping[str, Any],
     reading = reading or lex.read(question)
     answer = str(final.get("answer") or "")
     asked = final.get("asked_measure")
-    v_lit, spans = check_literal(answer, row_texts)
+    v_lit, spans = check_literal(answer, row_texts, question)
     verdicts = {
         "literal": v_lit,
         "binding": check_binding(answer, final.get("cited_keys") or [], fetched),
