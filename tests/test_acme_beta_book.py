@@ -84,6 +84,22 @@ def test_november_is_in_work_and_december_is_empty(acme_beta, export):
     assert dec["complete"] is False and dec["slots"] == {} and dec["refused"] == "month_open"
 
 
+def test_november_leaves_purchase_rows_to_decide_in_every_band(acme_beta):
+    """8 Dec 2026 (the UX session for the product owner, Nicola's Decisioni screen): November's purchase register leaves
+    rows to decide, over every band classification_breakdown reports, and nothing is confirmed."""
+    b = book.get_book()
+    pend = b.pending_transactions("2026-11", "ricevute")
+    assert 5 <= len(pend) <= 8
+    conf = [float(c or 0) for c in pend["classification_confidence"]]
+    assert any(c >= 0.95 for c in conf)                               # high: a proposal to confirm
+    assert any(0 < c < 0.95 for c in conf)                            # low: a weak proposal, wants a look
+    assert any(c <= 0 for c in conf)                                  # none: nothing matched
+    ledger = {b.ledger_supplier_key(n) for n in b.ledger_suppliers(2026)}
+    assert any(b.ledger_supplier_key(cp) in ledger for cp in pend["counterparty"])   # Tier 0.4: no rule learned
+    assert b.decision_progress("2026-11")["pending"] == len(pend)       # the purchases are what Nicola decides
+    assert b.classification_breakdown("2026-11", "ricevute")["ricevute"]["low"] >= 1
+
+
 def test_every_export_line_and_customer_is_in_the_plan(export, plan):
     lines = {(l["code"], l["name"]) for l in plan["lines"]}
     customers = {c["code"]: c["name"] for c in plan["customers"]}

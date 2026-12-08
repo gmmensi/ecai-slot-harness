@@ -4284,9 +4284,9 @@
 "section": "classification_breakdown",
 "slots": {
 "count.class_exact@2026-11#ricevute": 0.0,
-"count.class_high@2026-11#ricevute": 14.0,
-"count.class_low@2026-11#ricevute": 0.0,
-"count.class_none@2026-11#ricevute": 1.0
+"count.class_high@2026-11#ricevute": 15.0,
+"count.class_low@2026-11#ricevute": 1.0,
+"count.class_none@2026-11#ricevute": 2.0
 }
 }
 },
@@ -4303,15 +4303,15 @@
 "count.class_exact@2026-11": 0.0,
 "count.class_exact@2026-11#emesse": 0.0,
 "count.class_exact@2026-11#ricevute": 0.0,
-"count.class_high@2026-11": 611.0,
+"count.class_high@2026-11": 612.0,
 "count.class_high@2026-11#emesse": 597.0,
-"count.class_high@2026-11#ricevute": 14.0,
-"count.class_low@2026-11": 0.0,
+"count.class_high@2026-11#ricevute": 15.0,
+"count.class_low@2026-11": 1.0,
 "count.class_low@2026-11#emesse": 0.0,
-"count.class_low@2026-11#ricevute": 0.0,
-"count.class_none@2026-11": 1.0,
+"count.class_low@2026-11#ricevute": 1.0,
+"count.class_none@2026-11": 2.0,
 "count.class_none@2026-11#emesse": 0.0,
-"count.class_none@2026-11#ricevute": 1.0
+"count.class_none@2026-11#ricevute": 2.0
 }
 }
 },
@@ -6159,7 +6159,7 @@
 },
 {
 "key": "review",
-"status": "fatto",
+"status": "da fare",
 "step": 6,
 "text": "",
 "title": "Rivedere le righe dei registri"
@@ -6181,10 +6181,10 @@
 ],
 "section": "close_checklist",
 "slots": {
-"count.decided@2026-11": 15.0,
+"count.decided@2026-11": 11.0,
 "count.decided_after_commit@2026-11": null,
-"count.pending@2026-11": 0.0,
-"count.rows_total@2026-11": 15.0
+"count.pending@2026-11": 7.0,
+"count.rows_total@2026-11": 18.0
 }
 }
 },
@@ -10049,10 +10049,10 @@
 "rows": [],
 "section": "decision_progress",
 "slots": {
-"count.decided@2026-11": 15.0,
+"count.decided@2026-11": 11.0,
 "count.excluded_not_reviewed@2026-11": 597.0,
-"count.pending@2026-11": 0.0,
-"count.rows_total@2026-11": 15.0
+"count.pending@2026-11": 7.0,
+"count.rows_total@2026-11": 18.0
 }
 }
 },
@@ -24087,12 +24087,12 @@
 ],
 "section": "next_step",
 "slots": {
-"count.decided@2026-11": 15.0,
+"count.decided@2026-11": 11.0,
 "count.decided_after_commit@2026-11": null,
-"count.pending@2026-11": 0.0,
-"count.rows_total@2026-11": 15.0
+"count.pending@2026-11": 7.0,
+"count.rows_total@2026-11": 18.0
 },
-"steps_open": 5
+"steps_open": 6
 }
 },
 "next_step {\"period\": \"2026-12\"}": {
@@ -25316,7 +25316,7 @@
 "rows": [],
 "section": "pending_rows",
 "slots": {
-"count.pending@2026-11#emesse": 245.0
+"count.pending@2026-11#emesse": 246.0
 }
 }
 },
@@ -25328,10 +25328,67 @@
 "period": "2026-11",
 "register": "ricevute",
 "review_required": true,
-"rows": [],
+"rows": [
+{
+"counterparty": "MANUTENZIONI THETA SNC",
+"document_date": "2026-11-12",
+"proposed_category": null,
+"proposed_category_label": null,
+"row": "t13650"
+},
+{
+"counterparty": "TRATTAMENTI GAMMA SRL",
+"document_date": "2026-11-17",
+"proposed_category": "CD",
+"proposed_category_label": "COSTI DIRETTI",
+"row": "t13636"
+},
+{
+"counterparty": "UTENSILI LAMBDA SRL",
+"document_date": "2026-11-17",
+"proposed_category": "CD",
+"proposed_category_label": "COSTI DIRETTI",
+"row": "t13645"
+},
+{
+"counterparty": "UTENSILI LAMBDA SRL",
+"document_date": "2026-11-17",
+"proposed_category": "CD",
+"proposed_category_label": "COSTI DIRETTI",
+"row": "t13646"
+},
+{
+"counterparty": "AGENZIA ETA COMUNICAZIONE SRL",
+"document_date": "2026-11-17",
+"proposed_category": null,
+"proposed_category_label": null,
+"row": "t13651"
+},
+{
+"counterparty": "STUDIO ZETA ASSOCIATI",
+"document_date": "2026-11-17",
+"proposed_category": "GAM",
+"proposed_category_label": "COSTI AMMINISTRATIVI",
+"row": "t13652"
+},
+{
+"counterparty": "ENERGIA EPSILON SPA",
+"document_date": "2026-11-18",
+"proposed_category": "CII",
+"proposed_category_label": "COSTI INDUSTRIALI INDIRETTI",
+"row": "t13649"
+}
+],
 "section": "pending_rows",
 "slots": {
-"count.pending@2026-11#ricevute": 0.0
+"count.pending@2026-11#ricevute": 7.0,
+"row.amount@2026-11#t13636": 20034.76,
+"row.amount@2026-11#t13645": 228.55,
+"row.amount@2026-11#t13646": 315.59,
+"row.amount@2026-11#t13649": 22921.2,
+"row.amount@2026-11#t13650": 7377.08,
+"row.amount@2026-11#t13651": 10864.7,
+"row.amount@2026-11#t13652": 6856.46
 }
 }
 },
@@ -37428,7 +37485,7 @@
 "2026-09",
 "2026-10"
 ],
-"next_transaction_id": 14247,
+"next_transaction_id": 14250,
 "prior_year": 2025,
 "sales": {
 "budget_rows": 7464,
